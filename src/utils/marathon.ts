@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { deobfuscateWord } from '../lib/game-logic';
 import { BOT_MARATHON_WORD_LENGTHS, DEFAULT_WORD_LENGTH } from '../constants/game';
+import { safeLocalStorage } from './storage';
 
 export interface MarathonGame {
     gameIndex: number;
@@ -193,4 +194,154 @@ export function getHandicapStarter(challenge: any, gameIndex: number, wordLength
     const list = getHandicapStartersList(challenge, gameIndex, wordLength);
     return list.length > 0 ? list[0] : null;
 }
+
+export interface MarathonDailyStatus {
+    completedToday: number;
+    dailyQuota: number;
+    isCompletedToday: boolean;
+}
+
+export function getLocalDateString(date: Date = new Date()): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function parseLocalDateStart(dateStr: string): Date {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function startOfLocalDay(date: Date): Date {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+export function getMarathonDailyStorageKey(challengeId: string, dateStr: string): string {
+    return `marathon_daily_played_${challengeId}_${dateStr}`;
+}
+
+/**
+ * Optimistically records that the user completed a marathon game today (deduplicated by gameIndex)
+ * so the UI reflects progress immediately before TanStack Query refetches participants.
+ */
+export function recordMarathonGameCompletedToday(
+    challengeId: string,
+    gameIndex: number,
+    dateStr?: string
+): void {
+    if (!challengeId) return;
+    const effectiveDate = dateStr || getLocalDateString();
+    const key = getMarathonDailyStorageKey(challengeId, effectiveDate);
+    try {
+        const raw = safeLocalStorage.getItem(key);
+        const parsed: number[] = raw ? JSON.parse(raw) : [];
+        const unique = Array.isArray(parsed) ? new Set<number>(parsed) : new Set<number>();
+        unique.add(gameIndex);
+        safeLocalStorage.setItem(key, JSON.stringify(Array.from(unique)));
+    } catch {
+        // Ignore storage errors
+    }
+}
+
+/**
+ * Computes the user's cumulative daily progress for a Daily Bot Marathon.
+ * For 7-day bot marathons, each elapsed day unlocks another daily slice (`gamesPerDay = Math.round(totalGames / 7)`).
+ * Example: if a 5-games/day marathon started yesterday (day 2), the user needs 10 total games completed to be done for today.
+ */
+export function getUserMarathonDailyStatus(
+    challengeWrapper: any,
+    currentUserId?: string | null,
+    todayDateStr?: string
+): MarathonDailyStatus {
+    const challengeObj = challengeWrapper?.challenge || challengeWrapper;
+    if (!challengeObj || challengeObj.id === 'daily-marathon-shell') {
+        return { completedToday: 0, dailyQuota: 0, isCompletedToday: false };
+    }
+
+    const parsedGames = parseMarathonGames(challengeObj.target_word);
+    const totalGames = parsedGames.length;
+    if (totalGames === 0) {
+        return { completedToday: 0, dailyQuota: 0, isCompletedToday: false };
+    }
+
+    const effectiveToday = todayDateStr || getLocalDateString();
+    const todayStart = parseLocalDateStart(effectiveToday);
+
+    // Determine which day of the marathon today is (1-indexed, clamped to 1..7)
+    let dayNumber = 1;
+    const createdAtRaw = challengeObj.created_at || challengeWrapper?.created_at;
+    const expiresAtRaw = challengeObj.expires_at || challengeWrapper?.expires_at;
+    let startDate: Date | null = null;
+
+    if (createdAtRaw) {
+        const parsed = new Date(createdAtRaw);
+        if (!isNaN(parsed.getTime())) startDate = parsed;
+    } else if (expiresAtRaw) {
+        const parsedExp = new Date(expiresAtRaw);
+        if (!isNaN(parsedExp.getTime())) {
+            startDate = new Date(parsedExp.getTime() - 7 * 24 * 60 * 60 * 1000);
+        }
+    }
+
+    if (startDate) {
+        const startDay = startOfLocalDay(startDate);
+        const elapsedDays = Math.round((todayStart.getTime() - startDay.getTime()) / (24 * 60 * 60 * 1000));
+        dayNumber = Math.min(7, Math.max(1, elapsedDays + 1));
+    }
+
+    const gamesPerDay = totalGames >= 7 ? Math.max(1, Math.round(totalGames / 7)) : totalGames;
+    const dailyQuota = totalGames >= 7 ? Math.min(totalGames, dayNumber * gamesPerDay) : totalGames;
+
+    const effectiveUserId = currentUserId || safeLocalStorage.getItem('wordle_anon_id');
+
+    const participants: any[] = challengeObj.participants || [];
+    const myParticipant = effectiveUserId
+        ? participants.find(
+              (p: any) => p.user_id === effectiveUserId || p.guest_id === effectiveUserId
+          )
+        : null;
+
+    const progressList: any[] = myParticipant?.marathon_progress || [];
+    const completedIndices = new Set<number>();
+
+    for (let i = 0; i < progressList.length; i++) {
+        const g = progressList[i];
+        if (g.status === 'completed' || g.status === 'timed_out') {
+            completedIndices.add(typeof g.game_index === 'number' ? g.game_index : i);
+        }
+    }
+
+    const challengeId = challengeWrapper?.challenge_id || challengeObj.id;
+    if (challengeId) {
+        try {
+            const raw = safeLocalStorage.getItem(getMarathonDailyStorageKey(challengeId, effectiveToday));
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    for (const idx of parsed) {
+                        if (typeof idx === 'number') completedIndices.add(idx);
+                    }
+                }
+            }
+        } catch {
+            // Ignore malformed cache
+        }
+    }
+
+    const totalCompleted = completedIndices.size;
+    const isEntireMarathonDone =
+        myParticipant?.status === 'completed' ||
+        myParticipant?.status === 'timed_out' ||
+        totalCompleted >= totalGames;
+
+    const isCompletedToday = isEntireMarathonDone || totalCompleted >= dailyQuota;
+
+    return {
+        completedToday: isEntireMarathonDone ? Math.max(totalCompleted, dailyQuota) : totalCompleted,
+        dailyQuota,
+        isCompletedToday,
+    };
+}
+
 

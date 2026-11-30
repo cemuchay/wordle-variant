@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Sparkles, Trophy, Swords, Users } from 'lucide-react';
+import { CheckCircle2, ChevronRight, Sparkles, Trophy, Swords, Users } from 'lucide-react';
 import formatUsername from '../../utils/formatUsername';
 import { DAILY_CONFIG, URGENT_CONFIG } from '../../constants/marathon';
+import { getUserMarathonDailyStatus } from '../../utils/marathon';
 
 interface MarathonBannerProps {
     challenges: any[];
@@ -11,9 +12,28 @@ interface MarathonBannerProps {
     className?: string;
     showTimer?: boolean;
     allowFallbackShell?: boolean;
+    compactWhenCompleted?: boolean;
+    currentUserId?: string | null;
+    todayDate?: string;
 }
 
-const BannerItem = ({ challenge, onClick, showTimer, navigation }: { challenge: any, onClick: (c: any) => void, showTimer: boolean, navigation?: React.ReactNode }) => {
+const BannerItem = ({
+    challenge,
+    onClick,
+    showTimer,
+    navigation,
+    compactWhenCompleted = false,
+    currentUserId,
+    todayDate,
+}: {
+    challenge: any;
+    onClick: (c: any) => void;
+    showTimer: boolean;
+    navigation?: React.ReactNode;
+    compactWhenCompleted?: boolean;
+    currentUserId?: string | null;
+    todayDate?: string;
+}) => {
     const [timeLeft, setTimeLeft] = useState<string>('');
     const [isUrgent, setIsUrgent] = useState(false);
     const dayIndex = new Date().getDay();
@@ -63,6 +83,50 @@ const BannerItem = ({ challenge, onClick, showTimer, navigation }: { challenge: 
     }, 0);
     const leader = [...participants].filter((p: any) => p.profiles?.username).sort((a: any, b: any) => (b.score || 0) - (a.score || 0))[0];
 
+    const dailyStatus = useMemo(
+        () => getUserMarathonDailyStatus(challenge, currentUserId, todayDate),
+        [challenge, currentUserId, todayDate]
+    );
+
+    if (compactWhenCompleted && dailyStatus.isCompletedToday) {
+        return (
+            <div
+                onClick={() => onClick(challenge)}
+                className={`w-full text-left bg-linear-to-r ${config.bg} border ${config.border} px-3 py-2.5 rounded-2xl ${config.hoverBorder} transition-all duration-300 relative overflow-hidden flex items-center justify-between gap-2 shadow-lg backdrop-blur-md group cursor-pointer`}
+            >
+                <div className="flex items-center gap-2 min-w-0 relative z-10">
+                    <CheckCircle2 size={17} className="text-emerald-400 shrink-0" />
+                    <div className="min-w-0 flex flex-col">
+                        <span className="text-xs font-black uppercase tracking-wide text-white leading-tight truncate">
+                            Played for today
+                        </span>
+                        <span className="text-[10px] font-semibold text-white/65 leading-tight truncate">
+                            Daily Marathon
+                        </span>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 relative z-10">
+                    {leader && leader.score > 0 ? (
+                        <span className="flex items-center gap-1 px-2 py-1 rounded-full bg-black/30 border border-white/10 text-[10px] text-white">
+                            <Trophy size={11} className={config.textAccent} />
+                            <span className="font-semibold uppercase max-w-[85px] truncate">
+                                {formatUsername(leader.profiles.username)}
+                            </span>
+                            <span className="font-black tabular-nums">{leader.score}</span>
+                        </span>
+                    ) : (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-white/70">
+                            Leaderboard
+                        </span>
+                    )}
+                    {navigation}
+                    <ChevronRight size={14} className="text-white/60 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div
             onClick={() => onClick(challenge)}
@@ -94,9 +158,22 @@ const BannerItem = ({ challenge, onClick, showTimer, navigation }: { challenge: 
             </div>
 
             <div className="relative z-10 flex flex-col">
-                <h3 className="text-base font-black text-white uppercase tracking-tight group-hover:translate-x-1 transition-transform duration-300 flex items-center gap-2">
-                    {config.title}
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-base font-black text-white uppercase tracking-tight group-hover:translate-x-1 transition-transform duration-300 flex items-center gap-2">
+                        {config.title}
+                    </h3>
+                    {dailyStatus.dailyQuota > 0 && (
+                        <span
+                            className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border shrink-0 tabular-nums ${
+                                dailyStatus.completedToday > 0
+                                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                                    : 'bg-white/10 border-white/15 text-white/80'
+                            }`}
+                        >
+                            {dailyStatus.completedToday}/{dailyStatus.dailyQuota} today
+                        </span>
+                    )}
+                </div>
                 <div className="flex items-end justify-between gap-4">
                     <p className="text-[11px] text-white mt-0.5 font-medium leading-relaxed">
                         {config.description}
@@ -138,7 +215,16 @@ const BannerItem = ({ challenge, onClick, showTimer, navigation }: { challenge: 
     );
 };
 
-export const MarathonBanner = ({ challenges, onClick, className, showTimer = true, allowFallbackShell = false }: MarathonBannerProps) => {
+export const MarathonBanner = ({
+    challenges,
+    onClick,
+    className,
+    showTimer = true,
+    allowFallbackShell = false,
+    compactWhenCompleted = false,
+    currentUserId,
+    todayDate,
+}: MarathonBannerProps) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [direction, setDirection] = useState(0);
 
@@ -241,6 +327,9 @@ export const MarathonBanner = ({ challenges, onClick, className, showTimer = tru
                         onClick={onClick}
                         showTimer={showTimer}
                         navigation={navigationUI}
+                        compactWhenCompleted={compactWhenCompleted}
+                        currentUserId={currentUserId}
+                        todayDate={todayDate}
                     />
                 </motion.div>
             </AnimatePresence>

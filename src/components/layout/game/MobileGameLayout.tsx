@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Loader2, Share2 } from 'lucide-react';
 import { NewGrid } from '../../NewGrid';
 import { Keyboard } from '../../Keyboard';
 import { PostGameHub } from '../../postgame/PostGameHub';
 import { ShareCard } from '../../postgame/ShareCard';
+import { useShareResult } from '../../../hooks/useShareResult';
 import type { GuessResult, LetterStatus } from '../../../types/game';
 
 interface MobileGameLayoutProps {
@@ -99,6 +100,19 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
   const isFinished = hideKeyboard && (isGameOver || isAlreadyPlayed);
   const [isPostGameBoardExpanded, setIsPostGameBoardExpanded] = useState(false);
   const isWon = guesses.some((g) => g.length === wordLength && g.every((r) => r.status === 'correct'));
+  const effectiveDate = date || new Date().toISOString().split('T')[0];
+
+  const { copied, isSharing, handleShare } = useShareResult({
+    date: effectiveDate,
+    guesses,
+    maxAttempts,
+    won: isWon,
+    usedHint: !!usedHint,
+    gameMessage,
+    wordLength,
+    hintRecord,
+    isAuthenticated: gameplayType !== 'guest',
+  });
 
   return (
     <div className="mobile-gameplay-layout flex-1 flex flex-col justify-between min-h-0 w-full px-1.5 pb-1 gap-1.5">
@@ -159,24 +173,53 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
         >
           {/* Collapsible Victory Board Card (Collapsed by default on mobile post-game) */}
           <div className="shrink-0 w-full max-w-sm flex flex-col items-center bg-slate-900/60 border border-white/10 rounded-2xl p-2.5 shadow-lg backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => setIsPostGameBoardExpanded((prev) => !prev)}
-              className="w-full flex items-center justify-between px-2 py-1 text-left"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className={`text-xs font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${isWon ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
+            <div className="w-full flex items-center justify-between gap-2 px-2 py-1">
+              <button
+                type="button"
+                onClick={() => setIsPostGameBoardExpanded((prev) => !prev)}
+                className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+              >
+                <span className={`text-xs font-black uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0 ${isWon ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
                   {isWon ? `${guesses.length}/${maxAttempts}` : 'X/' + maxAttempts}
                 </span>
                 <span className="text-sm font-bold text-white uppercase tracking-wide truncate">
                   {targetWord}
                 </span>
+              </button>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {!isPostGameBoardExpanded && (
+                  <button
+                    type="button"
+                    disabled={isSharing}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleShare();
+                    }}
+                    aria-label="Share your result"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-60"
+                  >
+                    {isSharing ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : copied ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Share2 className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copied ? 'Copied' : 'Share'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setIsPostGameBoardExpanded((prev) => !prev)}
+                  className="flex items-center gap-1 text-xs font-semibold text-gray-400 hover:text-gray-200 transition-colors cursor-pointer"
+                >
+                  {isPostGameBoardExpanded ? 'Hide Grid' : 'View Grid'}
+                  {isPostGameBoardExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </button>
               </div>
-              <span className="flex items-center gap-1 text-xs font-semibold text-gray-400 shrink-0">
-                {isPostGameBoardExpanded ? 'Hide Grid' : 'View Grid'}
-                {isPostGameBoardExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </span>
-            </button>
+            </div>
 
             {isPostGameBoardExpanded && (
               <div className="mt-2 pt-2 border-t border-white/10 w-full flex flex-col items-center gap-3">

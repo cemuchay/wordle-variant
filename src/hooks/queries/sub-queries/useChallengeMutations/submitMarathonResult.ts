@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { supabase } from "@/lib/supabaseClient";
+import { recordMarathonGameCompletedToday } from "@/utils/marathon";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 /* refactor later*/
@@ -69,8 +70,19 @@ const useSubmitMarathonResult = () => {
 
       onSuccess: (_, variables) => {
          if (variables?.result?.status !== "playing") {
+            const resolvedGameIndex =
+               variables.gameIndex !== undefined
+                  ? variables.gameIndex
+                  : variables.wordLength - 3;
+            recordMarathonGameCompletedToday(
+               variables.challengeId,
+               resolvedGameIndex,
+            );
             queryClient.invalidateQueries({ queryKey: ["my-challenges"] });
             queryClient.invalidateQueries({ queryKey: ["challenge"] });
+            queryClient.invalidateQueries({
+               queryKey: ["bulk-challenge-participants"],
+            });
          }
       },
    });

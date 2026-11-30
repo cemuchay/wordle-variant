@@ -1,8 +1,6 @@
 import { Check, Clock, Copy, Loader2, Share2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { TOAST_DURATION } from "../../constants/ui";
-import { useApp } from "../../context/AppContext";
-import { generateShareText } from "../../lib/share";
+import { useMemo } from "react";
+import { useShareResult } from "../../hooks/useShareResult";
 import type { GuessResult } from "../../types/game";
 import CountDown from "../common/CountDown";
 
@@ -31,25 +29,17 @@ export const ShareCard: React.FC<ShareCardProps> = ({
   isAuthenticated = false,
   showGrid = true,
 }) => {
-  const { triggerToast } = useApp();
-  const [copied, setCopied] = useState(false);
-  const [isSharing, setIsSharing] = useState(false);
-
-  // Ensure button state recovers on iOS if WebKit doesn't settle navigator.share() after app-switching
-  useEffect(() => {
-    if (!isSharing) return;
-    const handleResume = () => {
-      if (document.visibilityState === "visible") {
-        setIsSharing(false);
-      }
-    };
-    document.addEventListener("visibilitychange", handleResume);
-    window.addEventListener("focus", handleResume);
-    return () => {
-      document.removeEventListener("visibilitychange", handleResume);
-      window.removeEventListener("focus", handleResume);
-    };
-  }, [isSharing]);
+  const { copied, isSharing, handleShare } = useShareResult({
+    date,
+    guesses,
+    maxAttempts,
+    won,
+    usedHint,
+    gameMessage,
+    wordLength,
+    hintRecord,
+    isAuthenticated,
+  });
 
   // Generate visual emoji grid representation
   const emojiRows = useMemo(() => {
@@ -61,65 +51,6 @@ export const ShareCard: React.FC<ShareCardProps> = ({
       })
     );
   }, [guesses]);
-
-  const shareText = useMemo(() => {
-    return generateShareText({
-      date,
-      guesses,
-      maxAttempts,
-      won,
-      usedHint,
-      gameMessage,
-      wordLength,
-      isAuthenticated,
-      hintRecord,
-    });
-  }, [date, guesses, maxAttempts, won, usedHint, gameMessage, wordLength, isAuthenticated, hintRecord]);
-
-  const handleShare = async () => {
-    if (isSharing) return;
-    setIsSharing(true);
-
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `Variant - ${date}`,
-          text: shareText,
-        });
-        triggerToast("Result shared successfully!", TOAST_DURATION.DEFAULT);
-        setIsSharing(false);
-        return;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } catch (err: any) {
-        if (err.name === "AbortError") {
-          setIsSharing(false);
-          return;
-        }
-      }
-    }
-
-    // Fallback: Clipboard copy
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(shareText);
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = shareText;
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textArea);
-      }
-
-      setCopied(true);
-      triggerToast("Result copied to clipboard! 📋", TOAST_DURATION.DEFAULT);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      triggerToast("Failed to copy results", TOAST_DURATION.DEFAULT);
-    } finally {
-      setIsSharing(false);
-    }
-  };
 
   return (
     <div className="w-full bg-linear-to-br from-slate-900 via-slate-900/90 to-emerald-950/30 border border-emerald-500/30 rounded-2xl p-3.5 sm:p-4 shadow-xl backdrop-blur-md relative overflow-hidden flex flex-col justify-between gap-2.5">
