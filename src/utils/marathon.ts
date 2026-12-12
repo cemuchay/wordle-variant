@@ -208,6 +208,39 @@ export function getLocalDateString(date: Date = new Date()): string {
     return `${year}-${month}-${day}`;
 }
 
+function getLagosCalendarDateUtcMs(date: Date): number {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Africa/Lagos',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(date);
+    const [y, m, d] = parts.split('-').map(Number);
+    return Date.UTC(y, (m || 1) - 1, d || 1);
+}
+
+/**
+ * Computes the number of playable days (1..7) for a Daily Bot Marathon using
+ * Africa/Lagos calendar dates so midnight-extended expiry windows (e.g. 7d + bonus hours
+ * until 23:59:59.999 Africa/Lagos on the closing Sunday) never round up to 8 days.
+ */
+export function getBotMarathonNumDays(
+    createdAt?: string | Date | null,
+    expiresAt?: string | Date | null,
+    fallback = 7
+): number {
+    if (!createdAt || !expiresAt) return fallback;
+    const created = createdAt instanceof Date ? createdAt : new Date(createdAt);
+    const expires = expiresAt instanceof Date ? expiresAt : new Date(expiresAt);
+    if (isNaN(created.getTime()) || isNaN(expires.getTime())) return fallback;
+
+    const calDays = Math.round(
+        (getLagosCalendarDateUtcMs(expires) - getLagosCalendarDateUtcMs(created)) /
+            (24 * 60 * 60 * 1000)
+    );
+    return Math.min(7, Math.max(1, calDays));
+}
+
 function parseLocalDateStart(dateStr: string): Date {
     const [y, m, d] = dateStr.split('-').map(Number);
     return new Date(y, (m || 1) - 1, d || 1);

@@ -436,6 +436,27 @@ export function isLagosSunday(date = new Date()): boolean {
 }
 
 /**
+ * Computes the expiration timestamp for an auto-created Daily Bot Challenge:
+ * midnight (23:59:59.999 Africa/Lagos, i.e. 22:59:59.999Z) on the calendar day
+ * `numDays` (default 7) after the creation day in Africa/Lagos (usually next Sunday),
+ * giving players the entire closing day to finish up.
+ */
+export function getBotMarathonExpiry(
+   createdAt = new Date(),
+   numDays = 7,
+): Date {
+   const lagosDateStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Lagos",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+   }).format(createdAt);
+   const [year, month, day] = lagosDateStr.split("-").map(Number);
+   // Africa/Lagos is permanently UTC+1 (no DST), so 23:59:59.999 Lagos === 22:59:59.999 UTC
+   return new Date(Date.UTC(year, month - 1, day + numDays, 22, 59, 59, 999));
+}
+
+/**
  * Computes next Monday 00:00:00 UTC and next Sunday 23:59:59 UTC relative to current Lagos Sunday.
  */
 export function getNextWeekSpan(now = new Date()): {
@@ -546,9 +567,8 @@ export async function autoCreateWeeklyBotChallenge(): Promise<boolean> {
          },
       );
 
-      // 3. Build 7-day sequence (numDays = 7, lifespanHours = 168)
+      // 3. Build 7-day sequence (numDays = 7)
       const numDays = 7;
-      const lifespanHours = 168;
       const baseSequence = [...preset.wordLengths];
       const resolvedMarathonGames: number[] = [];
       for (let d = 0; d < numDays; d++) {
@@ -606,10 +626,8 @@ export async function autoCreateWeeklyBotChallenge(): Promise<boolean> {
          finalHandicapStarters = generated.finalHandicapStarters;
       }
 
-      // 6. Compute expires_at (168 hours / 7 days from creation, matching createChallenge.ts)
-      const expiresAt = new Date(
-         now.getTime() + lifespanHours * 60 * 60 * 1000,
-      );
+      // 6. Compute expires_at: midnight (23:59:59.999 Africa/Lagos) of creation day + 7 days (usually next Sunday)
+      const expiresAt = getBotMarathonExpiry(now, numDays);
 
       // 7. Insert Challenge row matching exact ChallengeCreate schema
       const { error: challengeError } = await supabase

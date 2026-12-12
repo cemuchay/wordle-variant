@@ -13,7 +13,7 @@ import {
 import { generateShareText } from "../../lib/share";
 import { supabase } from "../../lib/supabaseClient";
 import formatUsername from "../../utils/formatUsername";
-import { parseMarathonGames } from "../../utils/marathon";
+import { getBotMarathonNumDays, parseMarathonGames } from "../../utils/marathon";
 import { safeLocalStorage } from "../../utils/storage";
 import { ShareButton } from "../ShareButton";
 import { GameAnalysisModal } from "./components/GameAnalysisModal";
@@ -89,9 +89,11 @@ const GuessPreviewModal: React.FC<GuessPreviewModalProps> = ({
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const numDays = useMemo(() => {
-    if (!challenge?.created_at || !challenge?.expires_at) return MISC.DEFAULT_CHALLENGE_DAYS;
-    const diffMs = new Date(challenge.expires_at).getTime() - new Date(challenge.created_at).getTime();
-    return Math.max(1, Math.ceil(diffMs / (24 * 60 * 60 * 1000)));
+    return getBotMarathonNumDays(
+      challenge?.created_at,
+      challenge?.expires_at,
+      MISC.DEFAULT_CHALLENGE_DAYS,
+    );
   }, [challenge?.created_at, challenge?.expires_at]);
 
   const [sortMode, setSortMode] = useState<"number" | "length" | "day">(() => {

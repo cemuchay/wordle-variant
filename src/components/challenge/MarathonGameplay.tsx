@@ -8,7 +8,7 @@ import { useChallengeContext } from '../../context/ChallengeContext';
 import { useApp } from '../../context/AppContext';
 import { MAX_ATTEMPTS, SHAPESHIFTER_MAX_ATTEMPTS, BOT_MARATHON_WORD_LENGTHS } from '../../constants/game';
 import { DAILY_CONFIG } from '../../constants/marathon';
-import { parseMarathonGames, getMarathonTimer, type MarathonGame } from '../../utils/marathon';
+import { parseMarathonGames, getMarathonTimer, getBotMarathonNumDays, type MarathonGame } from '../../utils/marathon';
 import { supabase } from '../../lib/supabaseClient';
 import { deobfuscateWord } from '../../lib/game-logic';
 import { TOAST_DURATION } from '../../constants/ui';
@@ -222,10 +222,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
     }, [participants, participation.user_id, marathonGames]);
 
     const numDays = useMemo(() => {
-        const created = new Date(challenge.created_at).getTime();
-        const expires = new Date(challenge.expires_at).getTime();
-        const diffHours = (expires - created) / (1000 * 60 * 60);
-        return Math.max(1, Math.round(diffHours / 24));
+        return getBotMarathonNumDays(challenge.created_at, challenge.expires_at);
     }, [challenge.created_at, challenge.expires_at]);
 
     const currentDay = useMemo(() => {
@@ -268,10 +265,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
                     const diffMs = currentDate.getTime() - createdDate.getTime();
                     const day = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1);
 
-                    const created = new Date(challenge.created_at).getTime();
-                    const expires = new Date(challenge.expires_at).getTime();
-                    const diffHours = (expires - created) / (1000 * 60 * 60);
-                    const totalDays = Math.max(1, Math.round(diffHours / 24));
+                    const totalDays = getBotMarathonNumDays(challenge.created_at, challenge.expires_at);
 
                     return Math.min(day, totalDays);
                 } catch (e) {
@@ -296,7 +290,9 @@ export const MarathonGameplay = memo(function MarathonGameplay({
         const baseSequenceLength = Math.max(1, Math.floor(marathonGames.length / numDays));
         const progressArray = Array.isArray(participation.marathon_progress) ? participation.marathon_progress : [];
 
-        for (let d = 1; d <= currentDay; d++) {
+        const effectiveDay = Math.min(currentDay, numDays);
+
+        for (let d = 1; d <= effectiveDay; d++) {
             const dayGamesRangeStart = (d - 1) * baseSequenceLength;
             const dayGamesRangeEnd = Math.min(marathonGames.length, d * baseSequenceLength);
 
@@ -320,7 +316,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
             }
         }
 
-        setActiveDayTab(currentDay);
+        setActiveDayTab(effectiveDay);
         hasInitializedTabRef.current = true;
     }, [challenge.is_bot_marathon, marathonGames, participation.marathon_progress, numDays, currentDay, challenge.is_shapeshifter]);
 
