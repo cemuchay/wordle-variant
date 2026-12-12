@@ -74,6 +74,8 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
     const setSelectedChallenge = useChallengeStore(s => s.setSelectedChallenge);
     const myParticipation = useChallengeStore(s => s.myParticipation);
     const setMyParticipation = useChallengeStore(s => s.setMyParticipation);
+    const lastVisitedChallengeId = useChallengeStore(s => s.lastVisitedChallengeId);
+    const setLastVisitedChallengeId = useChallengeStore(s => s.setLastVisitedChallengeId);
     const invitedIds = useChallengeStore(s => s.invitedIds);
     const setInvitedIds = useChallengeStore(s => s.setInvitedIds);
     const toggleInvite = useChallengeStore(s => s.toggleInvite);
@@ -385,10 +387,39 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
                 ) || [];
 
             setSelectedChallenge(populatedChallenge);
-            if (localMatch) {
-                setMyParticipation(normalizeParticipation(localMatch, populatedChallenge));
+            let cachedParticipation: any = null;
+            const isSyntheticLocal = localMatch?.id?.startsWith?.("host-") || localMatch?.id?.startsWith?.("viewed-");
+            if (localMatch && !isSyntheticLocal) {
+                cachedParticipation = localMatch;
             } else if (currentSelected?.id === id && currentMyPart) {
-                setMyParticipation(normalizeParticipation(currentMyPart, populatedChallenge));
+                cachedParticipation = currentMyPart;
+            } else {
+                try {
+                    const rawPartCache = safeLocalStorage.getItem(`wordle_challenge_part_cache_${id}`);
+                    if (rawPartCache) {
+                        const parsedPart = JSON.parse(rawPartCache);
+                        const activeUid = effectiveUserRef.current?.id;
+                        if (
+                            parsedPart &&
+                            (!activeUid || parsedPart.user_id === activeUid || parsedPart.guest_id === activeUid)
+                        ) {
+                            cachedParticipation = parsedPart;
+                        }
+                    }
+                } catch {
+                    // Ignore parse error
+                }
+                if (!cachedParticipation && effectiveUserRef.current?.id) {
+                    const uid = effectiveUserRef.current.id;
+                    cachedParticipation = populatedChallenge.participants.find(
+                        (p: any) => p.user_id === uid || p.guest_id === uid,
+                    ) || null;
+                }
+            }
+            if (cachedParticipation) {
+                setMyParticipation(normalizeParticipation(cachedParticipation, populatedChallenge));
+            } else {
+                setMyParticipation(null);
             }
             setActiveTab('join');
 
@@ -505,6 +536,18 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
 
                         const normalizedPart = normalizeParticipation(participation, challenge);
                         setMyParticipation(normalizedPart);
+                        try {
+                            if (normalizedPart) {
+                                safeLocalStorage.setItem(
+                                    `wordle_challenge_part_cache_${challenge.id}`,
+                                    JSON.stringify(normalizedPart),
+                                );
+                            } else {
+                                safeLocalStorage.removeItem(`wordle_challenge_part_cache_${challenge.id}`);
+                            }
+                        } catch {
+                            // Ignore storage error
+                        }
                     } else {
                         setMyParticipation(null);
                     }
@@ -561,6 +604,16 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
             });
             const normalizedPart = normalizeParticipation(participation, selectedChallenge);
             setMyParticipation(normalizedPart);
+            if (normalizedPart) {
+                try {
+                    safeLocalStorage.setItem(
+                        `wordle_challenge_part_cache_${selectedChallenge.id}`,
+                        JSON.stringify(normalizedPart),
+                    );
+                } catch {
+                    // Ignore storage error
+                }
+            }
         } catch (err: any) {
             console.error("Failed to join challenge:", err);
             triggerToast(err?.message || "Failed to join challenge.", TOAST_DURATION.LONG);
@@ -610,15 +663,17 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
         }
     }, [selectedChallenge, effectiveUser, myParticipation, joinSelectedChallenge, normalizeParticipation, joinMutation.isPending, setMyParticipation, participants, loadingParticipants]);
 
-    // Preserve active challenge state across tab switches (only reset transient preview overlays on unmount)
+    // Reset open challenge selection on unmount so returning always lands on the Challenges Home Lobby
     useEffect(() => {
         return () => {
+            setSelectedChallenge(null);
+            setMyParticipation(null);
             setIsPlaying(false);
             setPreviewParticipant(null);
             setPreviewMarathonLength(null);
             setPreviewMarathonGameIndex(null);
         };
-    }, [setIsPlaying, setPreviewParticipant, setPreviewMarathonLength, setPreviewMarathonGameIndex]);
+    }, [setSelectedChallenge, setMyParticipation, setIsPlaying, setPreviewParticipant, setPreviewMarathonLength, setPreviewMarathonGameIndex]);
 
     const handleCreate = useCallback(async (customParams?: any, viewAfterCreate = true) => {
         if (!effectiveUser) return;
@@ -682,13 +737,22 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
         try {
             await deleteMutation.mutateAsync(challengeId);
             setSelectedChallenge(null);
+            if (useChallengeStore.getState().lastVisitedChallengeId === challengeId) {
+                setLastVisitedChallengeId(null);
+            }
+            try {
+                safeLocalStorage.removeItem(`wordle_challenge_cache_${challengeId}`);
+                safeLocalStorage.removeItem(`wordle_challenge_part_cache_${challengeId}`);
+            } catch {
+                // Ignore storage error
+            }
             triggerToast("Challenge deleted successfully.", TOAST_DURATION.DEFAULT);
         } catch (err: any) {
             console.error("Failed to delete challenge:", err);
             triggerToast(err?.message || "Failed to delete challenge.", TOAST_DURATION.LONG);
             throw err;
         }
-    }, [deleteMutation, setSelectedChallenge, triggerToast]);
+    }, [deleteMutation, setSelectedChallenge, setLastVisitedChallengeId, triggerToast]);
 
     const handleStartGame = useCallback(async () => {
         if (!selectedChallenge || !myParticipation) return;
@@ -740,7 +804,18 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
                     if (idx > -1) updatedMarathon[idx] = { ...updatedMarathon[idx], game_index: resolvedGameIndex, ...result };
                     else updatedMarathon.push({ game_index: resolvedGameIndex, word_length: wordLength || DEFAULT_WORD_LENGTH, ...result } as any);
 
-                    setMyParticipation({ ...myParticipation, marathon_progress: updatedMarathon });
+                    const updatedPart = { ...myParticipation, marathon_progress: updatedMarathon };
+                    setMyParticipation(updatedPart);
+                    if (selectedChallenge?.id) {
+                        try {
+                            safeLocalStorage.setItem(
+                                `wordle_challenge_part_cache_${selectedChallenge.id}`,
+                                JSON.stringify(updatedPart),
+                            );
+                        } catch {
+                            // Ignore storage error
+                        }
+                    }
                     return true;
                 }
 
@@ -788,11 +863,22 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
                 ]);
 
                 if (mSuccess && sSuccess) {
-                    setMyParticipation({
+                    const updatedPart = {
                         ...myParticipation,
                         ...finalUpdateData,
                         marathon_progress: updatedMarathon
-                    });
+                    };
+                    setMyParticipation(updatedPart);
+                    if (selectedChallenge?.id) {
+                        try {
+                            safeLocalStorage.setItem(
+                                `wordle_challenge_part_cache_${selectedChallenge.id}`,
+                                JSON.stringify(updatedPart),
+                            );
+                        } catch {
+                            // Ignore storage error
+                        }
+                    }
                     return true;
                 }
                 return false;
@@ -800,7 +886,18 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
                 // Regular Challenge Mode
                 const success = await submitMutation.mutateAsync({ participationId: myParticipation.id, result });
                 if (success) {
-                    setMyParticipation(myParticipation ? { ...myParticipation, ...result } : null);
+                    const updatedPart = myParticipation ? { ...myParticipation, ...result } : null;
+                    setMyParticipation(updatedPart);
+                    if (selectedChallenge?.id && updatedPart) {
+                        try {
+                            safeLocalStorage.setItem(
+                                `wordle_challenge_part_cache_${selectedChallenge.id}`,
+                                JSON.stringify(updatedPart),
+                            );
+                        } catch {
+                            // Ignore storage error
+                        }
+                    }
                 }
                 return success;
             }
@@ -810,13 +907,12 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
         }
     }, [myParticipation, selectedChallenge, marathonMutation, submitMutation, setMyParticipation]);
 
-    // Initial Load & Existing Open Challenge Restoration (0ms populate + silent background refresh)
+    // Initial Load Logic: open explicit deep links; otherwise always land on the main Challenges Home Lobby
     useEffect(() => {
         if (initialProcessed.current) return;
         initialProcessed.current = true;
 
         if (initialChallengeId && initialChallengeId !== "null" && initialChallengeId !== "undefined") {
-            // eslint-disable-next-line react-hooks/set-state-in-effect
             handleViewChallenge(initialChallengeId).then(() => {
                 // Clear the URL parameter after successful load to keep the URL clean
                 const url = new URL(window.location.href);
@@ -826,13 +922,11 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
                 }
             });
         } else {
-            const existingOpen = useChallengeStore.getState().selectedChallenge;
-            if (existingOpen?.id) {
-                // An existing challenge was open: keep it populated and silently refresh in background
-                handleViewChallenge(existingOpen.id);
-            }
+            setSelectedChallenge(null);
+            setMyParticipation(null);
+            setActiveTab('my');
         }
-    }, [initialChallengeId, handleViewChallenge]);
+    }, [initialChallengeId, handleViewChallenge, setSelectedChallenge, setMyParticipation, setActiveTab]);
 
     // Refresh challenge, participants, and user status when finishing/exiting gameplay
     const wasPlayingRef = useRef(isPlaying);
@@ -864,29 +958,8 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
         }
     }, [isChallengesLoading, myChallengesData, openChallenges.length, setListColumn]);
 
-    // Auto-navigate to gameplay if restored view was gameplay and game is still valid
-    const hasNavigatedToGameplay = useRef(false);
-
-    useEffect(() => {
-        const remember = useAppStore.getState().preferences.rememberLastView;
-        if (!remember || hasNavigatedToGameplay.current) return;
-        if (!selectedChallenge || !myParticipation) return;
-        if (isChallengesLoading || loadingParticipants) return;
-
-        const saved = loadChallengeView();
-        if (!saved || saved.type !== 'gameplay') return;
-
-        const isExpired = new Date(selectedChallenge.expires_at) < new Date();
-        const isFinished = myParticipation.status === 'completed' || myParticipation.status === 'timed_out';
-        if (isExpired || isFinished) return;
-
-        hasNavigatedToGameplay.current = true;
-        setIsPlaying(true);
-    }, [selectedChallenge, myParticipation, isChallengesLoading, loadingParticipants, setIsPlaying]);
-
-    // Restore saved view when opening the Challenge modal
+    // Restore saved list-level filters/column when opening the Challenge modal (never auto-open a specific challenge)
     const hasRestoredView = useRef(false);
-    const pendingPreviewIdRef = useRef<string | null>(null);
 
     useEffect(() => {
         if (isChallengesLoading || hasRestoredView.current) return;
@@ -895,7 +968,7 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
 
         if (!initialChallengeId || initialChallengeId === "null" || initialChallengeId === "undefined") {
             const saved = loadChallengeView();
-            if (saved && saved.challengeId) {
+            if (saved) {
                 hasRestoredView.current = true;
                 const migratedColumn = ({ active: 'unplayed', open: 'unplayed', expired: 'played', played: 'played' } as Record<string, 'unplayed' | 'played'>)[saved.listColumn] || 'unplayed';
                 setListColumn(migratedColumn);
@@ -904,33 +977,12 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
                 store.setStatusFilter(saved.statusFilter || 'ALL');
                 store.setModeFilter(saved.modeFilter || 'ALL');
                 store.setLengthFilter(saved.lengthFilter !== undefined ? saved.lengthFilter : 'ALL');
-                setActiveTab(saved.activeTab || 'my');
-                if (saved.previewParticipantId) {
-                    pendingPreviewIdRef.current = saved.previewParticipantId;
-                }
-                if (saved.type === 'lobby' || saved.type === 'gameplay') {
-                    // eslint-disable-next-line react-hooks/set-state-in-effect
-                    handleViewChallenge(saved.challengeId);
-                }
+                setActiveTab('my');
             }
         }
-    }, [isChallengesLoading, initialChallengeId, handleViewChallenge, setListColumn, setActiveTab]);
+    }, [isChallengesLoading, initialChallengeId, setListColumn, setActiveTab]);
 
-    // Restore preview participant once participants are loaded
-    useEffect(() => {
-        if (!pendingPreviewIdRef.current || !participants || participants.length === 0) return;
-        const remember = useAppStore.getState().preferences.rememberLastView;
-        if (!remember) return;
-        const found = participants.find(
-            (p: any) => p.id === pendingPreviewIdRef.current || p.user_id === pendingPreviewIdRef.current
-        );
-        if (found) {
-            pendingPreviewIdRef.current = null;
-            setPreviewParticipant(found);
-        }
-    }, [participants, setPreviewParticipant]);
-
-    // Persist challenge view state when rememberLastView is enabled (debounced)
+    // Persist list-level view state when rememberLastView is enabled (always as 'list', never auto-reopening a challenge)
     const lastSavedViewRef = useRef<string | null>(null);
     const saveViewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -938,27 +990,19 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
         const remember = useAppStore.getState().preferences.rememberLastView;
         if (!remember) return;
 
-        const challengeId = selectedChallenge?.id || null;
-        let type: 'list' | 'lobby' | 'gameplay' = 'list';
-        if (isPlaying) {
-            type = 'gameplay';
-        } else if (selectedChallenge) {
-            type = 'lobby';
-        }
-
         const storeState = useChallengeStore.getState();
         const view = {
-            type,
-            challengeId,
+            type: 'list' as const,
+            challengeId: null,
             listColumn,
-            marathonGameIndex: previewMarathonGameIndex,
-            previewParticipantId: previewParticipant?.id || previewParticipant?.user_id || null,
-            previewMarathonGameIndex: previewMarathonGameIndex,
+            marathonGameIndex: null,
+            previewParticipantId: null,
+            previewMarathonGameIndex: null,
             searchQuery: storeState.searchQuery,
             statusFilter: storeState.statusFilter,
             modeFilter: storeState.modeFilter,
             lengthFilter: storeState.lengthFilter,
-            activeTab,
+            activeTab: 'my' as const,
         };
 
         const serialized = JSON.stringify(view);
@@ -973,7 +1017,7 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
         return () => {
             if (saveViewTimerRef.current) clearTimeout(saveViewTimerRef.current);
         };
-    }, [isPlaying, selectedChallenge?.id, listColumn, previewMarathonGameIndex, previewParticipant?.id, previewParticipant?.user_id, activeTab]);
+    }, [listColumn]);
 
     // Context Value (Bridge)
     const contextValue: ChallengeContextType = useMemo(() => ({
@@ -993,6 +1037,8 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
         setSelectedChallenge,
         myParticipation,
         setMyParticipation,
+        lastVisitedChallengeId,
+        setLastVisitedChallengeId,
         participants,
         myChallenges,
         availableProfiles,
@@ -1062,7 +1108,7 @@ export const ChallengeProvider = ({ children, user, onChallengeCreated, initialC
         bootstrappingMessage,
         setBootstrappingMessage,
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }), [activeTab, setActiveTab, isPlaying, setIsPlaying, mode, setMode, length, setLength, maxTime, setMaxTime, selectedChallenge, setSelectedChallenge, myParticipation, setMyParticipation, participants, myChallenges, availableProfiles, invitedIds, setInvitedIds, handleViewChallenge, handleCreate, handleEdit, handleDelete, handleStartGame, toggleInvite, triggerToast, refetchChallenges, submitResult, isChallengesLoading, isDiscoverLoading, createMutation.isPending, submitMutation.isPending, joinMutation.isPending, startMutation.isPending, marathonMutation.isPending, updateMutation.isPending, deleteMutation.isPending, joinId, setJoinId, previewParticipant, setPreviewParticipant, previewMarathonLength, setPreviewMarathonLength, previewMarathonGameIndex, setPreviewMarathonGameIndex, backAction, setBackAction, activeGameLength, registerAnonymousUser, effectiveUser, isEditingChallenge, setIsEditingChallenge, loadingParticipants, participantsError, retryFetchParticipants, isBackgroundFetching, dailyMarathonChallenges, initialChallengeId, bootstrappingMessage]);
+    }), [activeTab, setActiveTab, isPlaying, setIsPlaying, mode, setMode, length, setLength, maxTime, setMaxTime, selectedChallenge, setSelectedChallenge, myParticipation, setMyParticipation, lastVisitedChallengeId, setLastVisitedChallengeId, participants, myChallenges, availableProfiles, invitedIds, setInvitedIds, handleViewChallenge, handleCreate, handleEdit, handleDelete, handleStartGame, toggleInvite, triggerToast, refetchChallenges, submitResult, isChallengesLoading, isDiscoverLoading, createMutation.isPending, submitMutation.isPending, joinMutation.isPending, startMutation.isPending, marathonMutation.isPending, updateMutation.isPending, deleteMutation.isPending, joinId, setJoinId, previewParticipant, setPreviewParticipant, previewMarathonLength, setPreviewMarathonLength, previewMarathonGameIndex, setPreviewMarathonGameIndex, backAction, setBackAction, activeGameLength, registerAnonymousUser, effectiveUser, isEditingChallenge, setIsEditingChallenge, loadingParticipants, participantsError, retryFetchParticipants, isBackgroundFetching, dailyMarathonChallenges, initialChallengeId, bootstrappingMessage]);
 
     return (
         <ChallengeContext.Provider value={contextValue}>

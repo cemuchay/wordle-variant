@@ -282,66 +282,34 @@ export const MarathonGameplay = memo(function MarathonGameplay({
     // Sub-filtering tabs state (All, Unplayed, Played)
     const [subFilter, setSubFilter] = useState<'all' | 'unplayed' | 'played'>('all');
 
-    const hasInitializedTabRef = useRef(false);
-
-    useEffect(() => {
-        if (!challenge.is_bot_marathon || marathonGames.length === 0 || hasInitializedTabRef.current) return;
-
-        const baseSequenceLength = Math.max(1, Math.floor(marathonGames.length / numDays));
-        const progressArray = Array.isArray(participation.marathon_progress) ? participation.marathon_progress : [];
-
-        const effectiveDay = Math.min(currentDay, numDays);
-
-        for (let d = 1; d <= effectiveDay; d++) {
-            const dayGamesRangeStart = (d - 1) * baseSequenceLength;
-            const dayGamesRangeEnd = Math.min(marathonGames.length, d * baseSequenceLength);
-
-            let hasUnfinished = false;
-            for (let idx = dayGamesRangeStart; idx < dayGamesRangeEnd; idx++) {
-                const prog = progressArray.find((p: any) => p.game_index === idx);
-                const effectiveMaxAttempts = challenge.is_shapeshifter ? SHAPESHIFTER_MAX_ATTEMPTS : MAX_ATTEMPTS;
-                const isCompleted = prog?.status === 'completed';
-                const isFailed = prog?.attempts >= effectiveMaxAttempts && !isCompleted;
-                const isFinished = isCompleted || isFailed || prog?.status === 'timed_out';
-
-                if (!isFinished) {
-                    hasUnfinished = true;
-                    break;
-                }
-            }
-            if (hasUnfinished) {
-                setActiveDayTab(d);
-                hasInitializedTabRef.current = true;
-                return;
-            }
-        }
-
-        setActiveDayTab(effectiveDay);
-        hasInitializedTabRef.current = true;
-    }, [challenge.is_bot_marathon, marathonGames, participation.marathon_progress, numDays, currentDay, challenge.is_shapeshifter]);
+    const baseSequenceLength = useMemo(
+        () => Math.max(1, Math.floor(marathonGames.length / numDays)),
+        [marathonGames.length, numDays]
+    );
 
     // Compute basic statuses sequentially to build an enhanced list of games
     const gamesWithMetadata = useMemo(() => {
         const results: any[] = [];
         const progressArray = Array.isArray(participation.marathon_progress) ? participation.marathon_progress : [];
+        const effectiveMaxAttempts = challenge.is_shapeshifter ? SHAPESHIFTER_MAX_ATTEMPTS : MAX_ATTEMPTS;
+
         for (let idx = 0; idx < marathonGames.length; idx++) {
             const game = marathonGames[idx];
             const prog = progressArray.find((p: any) => p.game_index === idx);
-            const effectiveMaxAttempts = challenge.is_shapeshifter ? SHAPESHIFTER_MAX_ATTEMPTS : MAX_ATTEMPTS;
             const isCompleted = prog?.status === 'completed';
             const isFailed = prog?.status === 'timed_out' || (prog?.attempts >= effectiveMaxAttempts && !isCompleted);
             const isFinished = isCompleted || isFailed;
 
+            const gameDay = challenge.is_bot_marathon
+                ? Math.min(numDays, Math.floor(idx / baseSequenceLength) + 1)
+                : 1;
+
             let isUnlocked = true;
             let lockReason = '';
 
-            if (challenge.is_bot_marathon) {
-                const baseSequenceLength = Math.max(1, Math.floor(marathonGames.length / numDays));
-                const gameDay = Math.floor(idx / baseSequenceLength) + 1;
-                if (gameDay > currentDay) {
-                    isUnlocked = false;
-                    lockReason = `Locked until Day ${gameDay}`;
-                }
+            if (challenge.is_bot_marathon && gameDay > currentDay) {
+                isUnlocked = false;
+                lockReason = `Locked until Day ${gameDay}`;
             }
 
             if (isUnlocked && challenge.marathon_force_order && idx > 0) {
@@ -355,6 +323,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
             results.push({
                 ...game,
                 idx,
+                gameDay,
                 prog,
                 isCompleted,
                 isFailed,
@@ -364,24 +333,117 @@ export const MarathonGameplay = memo(function MarathonGameplay({
             });
         }
         return results;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [marathonGames, participation.marathon_progress, challenge.is_bot_marathon, challenge.marathon_force_order, numDays, currentDay]);
+    }, [marathonGames, participation.marathon_progress, challenge.is_bot_marathon, challenge.marathon_force_order, challenge.is_shapeshifter, baseSequenceLength, numDays, currentDay]);
+
+    // Global next up eligible unplayed game across all unlocked days
+    const globalNextUp = useMemo(
+        () => gamesWithMetadata.find(g => g.isUnlocked && !g.isFinished) ?? null,
+        [gamesWithMetadata]
+    );
+
+    // Days that currently have at least one unlocked, unfinished game
+    const playableDaysSet = useMemo(() => {
+        const set = new Set<number>();
+        if (!challenge.is_bot_marathon) return set;
+        for (const g of gamesWithMetadata) {
+            if (g.isUnlocked && !g.isFinished) {
+                set.add(g.gameDay);
+            }
+        }
+        return set;
+    }, [challenge.is_bot_marathon, gamesWithMetadata]);
+
+    const hasInitializedTabRef = useRef(false);
+    const prevChallengeIdRef = useRef(challenge.id);
+    const prevTabStateRef = useRef<{
+        tab: 'all' | number;
+        unplayedInTab: number;
+        hadGlobalNextUp: boolean;
+    } | null>(null);
+
+    useEffect(() => {
+        if (prevChallengeIdRef.current !== challenge.id) {
+            prevChallengeIdRef.current = challenge.id;
+            hasInitializedTabRef.current = false;
+            prevTabStateRef.current = null;
+        }
+    }, [challenge.id]);
+
+    useEffect(() => {
+        if (!challenge.is_bot_marathon || gamesWithMetadata.length === 0) return;
+
+        const effectiveDay = Math.min(currentDay, numDays);
+
+        // 1. Initialize active day tab on first load to the earliest day with an unlocked playable game
+        if (!hasInitializedTabRef.current) {
+            const targetDay = globalNextUp ? Math.min(globalNextUp.gameDay, numDays) : effectiveDay;
+            hasInitializedTabRef.current = true;
+            setActiveDayTab(targetDay);
+
+            const initialUnplayed = gamesWithMetadata.filter(
+                g => g.gameDay === targetDay && !g.isFinished
+            ).length;
+            prevTabStateRef.current = {
+                tab: targetDay,
+                unplayedInTab: initialUnplayed,
+                hadGlobalNextUp: Boolean(globalNextUp),
+            };
+            return;
+        }
+
+        const unplayedInCurrentTab = activeDayTab === 'all'
+            ? gamesWithMetadata.filter(g => !g.isFinished).length
+            : gamesWithMetadata.filter(g => g.gameDay === activeDayTab && !g.isFinished).length;
+
+        const prev = prevTabStateRef.current;
+
+        // 2. Auto-advance to the next playable day when the user finishes all games in the active day
+        //    (or when a new day unlocks while they are on an already-completed day).
+        //    Only triggers when the user did NOT just manually switch tabs (prev.tab === activeDayTab).
+        if (prev && activeDayTab !== 'all' && prev.tab === activeDayTab) {
+            const justFinishedActiveDay = prev.unplayedInTab > 0 && unplayedInCurrentTab === 0;
+            const nextDayJustUnlocked = !prev.hadGlobalNextUp && Boolean(globalNextUp) && unplayedInCurrentTab === 0;
+
+            if (justFinishedActiveDay || nextDayJustUnlocked) {
+                const nextPlayable =
+                    gamesWithMetadata.find(g => g.isUnlocked && !g.isFinished && g.gameDay > activeDayTab) ??
+                    globalNextUp;
+
+                if (nextPlayable && nextPlayable.gameDay !== activeDayTab) {
+                    const nextDay = Math.min(nextPlayable.gameDay, numDays);
+                    const nextDayUnplayed = gamesWithMetadata.filter(
+                        g => g.gameDay === nextDay && !g.isFinished
+                    ).length;
+                    prevTabStateRef.current = {
+                        tab: nextDay,
+                        unplayedInTab: nextDayUnplayed,
+                        hadGlobalNextUp: Boolean(globalNextUp),
+                    };
+                    setActiveDayTab(nextDay);
+                    setSubFilter('all');
+                    return;
+                }
+            }
+        }
+
+        prevTabStateRef.current = {
+            tab: activeDayTab,
+            unplayedInTab: unplayedInCurrentTab,
+            hadGlobalNextUp: Boolean(globalNextUp),
+        };
+    }, [challenge.is_bot_marathon, gamesWithMetadata, globalNextUp, activeDayTab, currentDay, numDays]);
 
     // Compute stats/counts for sub-filters dynamically based on active day tab selection
     const counts = useMemo(() => {
         let list = gamesWithMetadata;
         if (challenge.is_bot_marathon && activeDayTab !== 'all') {
-            const baseSequenceLength = Math.max(1, Math.floor(marathonGames.length / numDays));
-            list = list.filter(g => {
-                const gameDay = Math.floor(g.idx / baseSequenceLength) + 1;
-                return gameDay === activeDayTab;
-            });
+            list = list.filter(g => g.gameDay === activeDayTab);
         }
         const total = list.length;
         const unplayed = list.filter(g => !g.isFinished).length;
         const played = list.filter(g => g.isFinished).length;
         return { total, unplayed, played };
-    }, [gamesWithMetadata, challenge.is_bot_marathon, activeDayTab, marathonGames.length, numDays]);
+    }, [gamesWithMetadata, challenge.is_bot_marathon, activeDayTab]);
 
     // Apply Day filters and sub-filters to get current games view
     const filteredGames = useMemo(() => {
@@ -389,11 +451,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
 
         // 1. Day filter (only for daily challenges)
         if (challenge.is_bot_marathon && activeDayTab !== 'all') {
-            const baseSequenceLength = Math.max(1, Math.floor(marathonGames.length / numDays));
-            list = list.filter(g => {
-                const gameDay = Math.floor(g.idx / baseSequenceLength) + 1;
-                return gameDay === activeDayTab;
-            });
+            list = list.filter(g => g.gameDay === activeDayTab);
         }
 
         // 2. Sub-filter
@@ -404,7 +462,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
         }
 
         return list;
-    }, [gamesWithMetadata, challenge.is_bot_marathon, activeDayTab, subFilter, marathonGames.length, numDays]);
+    }, [gamesWithMetadata, challenge.is_bot_marathon, activeDayTab, subFilter]);
 
     // Split games into Featured ("Next Up" unplayed game), remaining queue (unplayed), and completed/timed out (played)
     const { featuredGame, remainingUnplayed, playedGames } = useMemo(() => {
@@ -412,14 +470,16 @@ export const MarathonGameplay = memo(function MarathonGameplay({
         const remainingUnplayed: any[] = [];
         const playedGames: any[] = [];
 
-        // Global next up eligible unplayed game
-        const globalNextUp = gamesWithMetadata.find(g => g.isUnlocked && !g.isFinished);
+        const nextUpInView =
+            globalNextUp && filteredGames.some(g => g.idx === globalNextUp.idx)
+                ? globalNextUp
+                : filteredGames.find(g => g.isUnlocked && !g.isFinished) ?? null;
 
         filteredGames.forEach(g => {
             if (g.isFinished) {
                 playedGames.push(g);
             } else {
-                if (globalNextUp && g.idx === globalNextUp.idx) {
+                if (nextUpInView && g.idx === nextUpInView.idx) {
                     featuredGame = g;
                 } else {
                     remainingUnplayed.push(g);
@@ -428,7 +488,19 @@ export const MarathonGameplay = memo(function MarathonGameplay({
         });
 
         return { featuredGame, remainingUnplayed, playedGames };
-    }, [filteredGames, gamesWithMetadata]);
+    }, [filteredGames, globalNextUp]);
+
+    // If the user is manually viewing a completed or locked day tab while another unlocked day has a playable game,
+    // surface it so they can still see and jump directly to the next playable game.
+    const crossDayNextUp = useMemo(() => {
+        if (!challenge.is_bot_marathon || activeDayTab === 'all' || featuredGame || !globalNextUp) {
+            return null;
+        }
+        return globalNextUp.gameDay !== activeDayTab ? globalNextUp : null;
+    }, [challenge.is_bot_marathon, activeDayTab, featuredGame, globalNextUp]);
+
+    const activeFeaturedGame = featuredGame || crossDayNextUp;
+    const isCrossDayFeatured = Boolean(!featuredGame && crossDayNextUp);
 
     const isSentence = challenge.is_sentence;
     const activeSentenceGameIndex = useMemo(() => {
@@ -510,21 +582,31 @@ export const MarathonGameplay = memo(function MarathonGameplay({
                     >
                         All Days
                     </button>
-                    {Array.from({ length: numDays }, (_, i) => i + 1).map((dayNum) => (
-                        <button
-                            key={dayNum}
-                            onClick={() => {
-                                setActiveDayTab(dayNum);
-                                setSubFilter('all');
-                            }}
-                            className={`px-3 py-1.5 text-center text-[10px] font-black uppercase tracking-widest rounded-lg transition-all cursor-pointer ${activeDayTab === dayNum
-                                ? `${dayTheme ? dayTheme.accent : 'bg-correct'} text-black font-extrabold shadow-md`
-                                : "text-white/70 hover:text-white hover:bg-white/5"
-                                }`}
-                        >
-                            Day {dayNum} {dayNum === currentDay && "•"}
-                        </button>
-                    ))}
+                    {Array.from({ length: numDays }, (_, i) => i + 1).map((dayNum) => {
+                        const hasPlayable = playableDaysSet.has(dayNum);
+                        const isActive = activeDayTab === dayNum;
+                        return (
+                            <button
+                                key={dayNum}
+                                onClick={() => {
+                                    setActiveDayTab(dayNum);
+                                    setSubFilter('all');
+                                }}
+                                className={`px-3 py-1.5 text-center text-[10px] font-black uppercase tracking-widest rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${isActive
+                                    ? `${dayTheme ? dayTheme.accent : 'bg-correct'} text-black font-extrabold shadow-md`
+                                    : "text-white/70 hover:text-white hover:bg-white/5"
+                                    }`}
+                            >
+                                <span>Day {dayNum} {dayNum === currentDay && "•"}</span>
+                                {hasPlayable && !isActive && (
+                                    <span
+                                        className={`w-1.5 h-1.5 rounded-full ${dayTheme ? dayTheme.accent : 'bg-yellow-500'} animate-pulse`}
+                                        title={`Day ${dayNum} has playable games`}
+                                    />
+                                )}
+                            </button>
+                        );
+                    })}
                 </div>
             )}
 
@@ -553,28 +635,36 @@ export const MarathonGameplay = memo(function MarathonGameplay({
             {/* Games Listing Container */}
             <div className="flex flex-col gap-4">
                 {/* 1. Featured Next Up Game */}
-                {(subFilter === 'all' || subFilter === 'unplayed') && featuredGame && (
+                {(subFilter === 'all' || subFilter === 'unplayed') && activeFeaturedGame && (
                     <div className="space-y-2 mb-4 animate-in fade-in duration-200">
                         <h4 className={`text-[9px] font-black uppercase tracking-wider ${dayTheme ? dayTheme.textAccent : 'text-yellow-500'} flex items-center gap-1.5 pl-1`}>
                             <span className={`w-1.5 h-1.5 rounded-full ${dayTheme ? dayTheme.accent : 'bg-yellow-500'} animate-ping`} />
-                            Next Playable Game
+                            Next Playable Game{isCrossDayFeatured ? ` • Day ${activeFeaturedGame.gameDay}` : ''}
                         </h4>
                         <div className={`relative group overflow-hidden rounded-2xl border ${dayTheme ? dayTheme.border : 'border-yellow-500/30'} ${dayTheme ? `bg-gradient-to-br ${dayTheme.bg}` : 'bg-linear-to-r from-yellow-500/10 to-transparent'} p-4 sm:p-5 transition-all ${dayTheme ? dayTheme.hoverBorder : 'hover:border-yellow-500/50'}`}>
                             <div className={`absolute top-0 right-0 w-24 h-24 ${dayTheme ? dayTheme.glow : 'bg-yellow-500/5'} blur-2xl -mr-8 -mt-8 pointer-events-none`} />
                             <div className="flex items-center justify-between gap-4">
                                 <div className="flex items-center gap-4">
                                     <div className={`w-12 h-12 rounded-xl flex items-center justify-center font-black ${dayTheme ? dayTheme.accent : 'bg-yellow-500'} text-black text-lg shadow-lg ${dayTheme ? dayTheme.shadowAccent : 'shadow-yellow-500/20'}`}>
-                                        {featuredGame.wordLength}
+                                        {activeFeaturedGame.wordLength}
                                     </div>
                                     <div className="text-left">
-                                        <p className="text-sm font-black uppercase text-white tracking-tight">Game #{featuredGame.idx + 1} ({featuredGame.wordLength}L)</p>
+                                        <p className="text-sm font-black uppercase text-white tracking-tight">
+                                            {isCrossDayFeatured ? `Day ${activeFeaturedGame.gameDay} • ` : ''}Game #{activeFeaturedGame.idx + 1} ({activeFeaturedGame.wordLength}L)
+                                        </p>
                                         <p className={`text-[10px] ${dayTheme ? dayTheme.textAccent + '/80' : 'text-yellow-500/80'} font-black uppercase tracking-wider`}>
-                                            {featuredGame.prog ? 'In Progress' : 'Ready to Play'}
+                                            {activeFeaturedGame.prog ? 'In Progress' : (isCrossDayFeatured ? 'Available to Play' : 'Ready to Play')}
                                         </p>
                                     </div>
                                 </div>
                                 <button
-                                    onClick={() => handleSelect(featuredGame.idx, false)}
+                                    onClick={() => {
+                                        if (isCrossDayFeatured) {
+                                            setActiveDayTab(activeFeaturedGame.gameDay);
+                                            setSubFilter('all');
+                                        }
+                                        handleSelect(activeFeaturedGame.idx, false);
+                                    }}
                                     className={`${dayTheme ? dayTheme.accent : 'bg-yellow-500'} ${dayTheme ? dayTheme.accentHover : 'hover:bg-yellow-600'} text-black px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest flex items-center gap-2 transition-all hover:scale-105 active:scale-95 cursor-pointer shadow-lg ${dayTheme ? dayTheme.shadowAccent : 'shadow-yellow-500/20'}`}
                                 >
                                     Play <Play size={12} fill="currentColor" />
@@ -588,7 +678,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
                 <div className="grid grid-cols-1 gap-2.5">
                     {remainingUnplayed.length > 0 && (
                         <>
-                            {subFilter === 'all' && featuredGame && (
+                            {subFilter === 'all' && activeFeaturedGame && (
                                 <div className="flex items-center gap-4 my-1.5">
                                     <span className="text-[9px] font-black uppercase tracking-wider text-gray-500 whitespace-nowrap pl-1">
                                         Locked & Remaining Games
@@ -617,7 +707,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
                     {/* 3. Played/Timed Out Divider & Items */}
                     {playedGames.length > 0 && (
                         <>
-                            {(subFilter === 'all' || remainingUnplayed.length > 0 || featuredGame) && (
+                            {(subFilter === 'all' || remainingUnplayed.length > 0 || activeFeaturedGame) && (
                                 <div className="flex items-center gap-4 mt-3 mb-1.5">
                                     <span className="text-[9px] font-black uppercase tracking-wider text-gray-500 whitespace-nowrap pl-1">
                                         Completed & Timed Out
@@ -646,7 +736,9 @@ export const MarathonGameplay = memo(function MarathonGameplay({
                     {/* Empty State */}
                     {filteredGames.length === 0 && (
                         <div className="py-12 text-center text-white/40 text-xs font-black uppercase tracking-wider">
-                            No games match this filter.
+                            {isCrossDayFeatured
+                                ? `All games in Day ${activeDayTab} are finished.`
+                                : 'No games match this filter.'}
                         </div>
                     )}
                 </div>

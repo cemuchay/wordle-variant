@@ -247,7 +247,7 @@ describe("Trusted Device 24-Hour Boot & Background Revalidation Action Gate", ()
       }
    });
 
-   it("persists open challenge snapshot in useChallengeStore so returning to Challenges populates immediately without loading screen", () => {
+   it("tracks lastVisitedChallengeId without auto-reopening selectedChallenge via legacy snapshot", () => {
       const mockChallenge: any = {
          id: "challenge-abc",
          creator_id: "user-123",
@@ -275,14 +275,17 @@ describe("Trusted Device 24-Hour Boot & Background Revalidation Action Gate", ()
       useChallengeStore.getState().setSelectedChallenge(mockChallenge);
       useChallengeStore.getState().setMyParticipation(mockParticipation);
 
-      const snapshotRaw = safeLocalStorage.getItem("wordle_open_challenge_snapshot");
-      expect(snapshotRaw).toBeTruthy();
-      const parsed = JSON.parse(snapshotRaw!);
-      expect(parsed.selectedChallenge.id).toBe("challenge-abc");
-      expect(parsed.myParticipation.score).toBe(420);
-
-      // Clearing selectedChallenge (e.g. clicking Back to List) removes the open snapshot
-      useChallengeStore.getState().setSelectedChallenge(null);
+      // Should NOT write legacy auto-reopen snapshot
       expect(safeLocalStorage.getItem("wordle_open_challenge_snapshot")).toBeNull();
+      // Should record lastVisitedChallengeId for home lobby highlighting
+      expect(useChallengeStore.getState().lastVisitedChallengeId).toBe("challenge-abc");
+      expect(safeLocalStorage.getItem("wordle_challenge_last_visited_id")).toBe("challenge-abc");
+
+      // Returning to Home Lobby clears selectedChallenge & myParticipation but keeps lastVisitedChallengeId
+      useChallengeStore.getState().returnToHomeLobby();
+      expect(useChallengeStore.getState().selectedChallenge).toBeNull();
+      expect(useChallengeStore.getState().myParticipation).toBeNull();
+      expect(useChallengeStore.getState().lastVisitedChallengeId).toBe("challenge-abc");
+      expect(safeLocalStorage.getItem("wordle_challenge_last_visited_id")).toBe("challenge-abc");
    });
 });

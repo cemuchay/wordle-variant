@@ -326,7 +326,8 @@ export async function clearAllChallengeLocalData(): Promise<void> {
         key.startsWith('wordle_challenge') ||
         key.startsWith('wordle_recent_challenges') ||
         key.startsWith('wordle_discover_challenges_cache') ||
-        key.startsWith('challenge-view-state-')
+        key.startsWith('challenge-view-state-') ||
+        key === 'wordle_open_challenge_snapshot'
       ) {
         lsKeysToRemove.push(key);
       }

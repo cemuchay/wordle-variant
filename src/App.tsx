@@ -1039,11 +1039,23 @@ function MainApp() {
   const handleNavigation = (
     item: "play" | "chat" | "leaderboard" | "challenges" | "wordup" | "more",
   ) => {
-    if (item === activeNavigationItem) return;
+    if (item === activeNavigationItem) {
+      if (item === "challenges" && selectedChallenge && !isPlayingChallenge) {
+        useChallengeStore.getState().returnToHomeLobby();
+        setSelectedChallengeId(null);
+      }
+      return;
+    }
 
     if (item === "chat" && !user) {
       window.dispatchEvent(new CustomEvent("open-auth-modal"));
       return;
+    }
+
+    // Leaving Challenges always resets to the Challenges Home Lobby (preserving lastVisitedChallengeId & caches)
+    if (activeNavigationItem === "challenges" && item !== "challenges") {
+      useChallengeStore.getState().returnToHomeLobby();
+      setSelectedChallengeId(null);
     }
 
     if (item === "leaderboard") {
@@ -1363,6 +1375,8 @@ function MainApp() {
                   inline={true}
                   onClose={() => {
                     setIsChallengeOpen(false);
+                    setSelectedChallengeId(null);
+                    useChallengeStore.getState().returnToHomeLobby();
                   }}
                   user={user as AppUser}
                   onChallengeCreated={handleChallengeCreated}
@@ -1459,6 +1473,7 @@ function MainApp() {
             setIsChallengeOpen(open);
             if (!open) {
               setSelectedChallengeId(null);
+              useChallengeStore.getState().returnToHomeLobby();
             }
           },
           setNotificationsOpen: setIsNotificationsOpen,

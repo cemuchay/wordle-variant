@@ -10,6 +10,8 @@ import {
   HelpCircle,
   Loader2,
   Trash2,
+  History,
+  ArrowUpRight,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
@@ -49,6 +51,7 @@ import {
 } from "./challenge/ChallengeUIElements";
 import { WORD_LENGTHS } from "../constants/game";
 import { MarathonBanner } from "./common/MarathonBanner";
+import formatUsername from "../utils/formatUsername";
 
 interface ChallengeModalProps {
   isOpen: boolean;
@@ -166,6 +169,7 @@ const AuthenticatedChallengeContent = memo(
     const [isResettingData, setIsResettingData] = useState(false);
     const [pendingUploads, setPendingUploads] = useState<PendingChallengeGame[]>([]);
     const [isSyncingPending, setIsSyncingPending] = useState(false);
+    const [dismissedQuickJumpId, setDismissedQuickJumpId] = useState<string | null>(null);
 
     const queryClient = useQueryClient();
     const { triggerToast, refreshProfile } = useApp();
@@ -180,6 +184,8 @@ const AuthenticatedChallengeContent = memo(
       selectedChallenge,
       setSelectedChallenge,
       myParticipation,
+      lastVisitedChallengeId,
+      setLastVisitedChallengeId,
       myChallenges,
       handleViewChallenge,
       loadMyChallenges,
@@ -261,6 +267,7 @@ const AuthenticatedChallengeContent = memo(
       try {
         // 1. Wipe all challenge keys from localStorage, sessionStorage, and IndexedDB
         await clearAllChallengeLocalData();
+        setLastVisitedChallengeId(null);
         resetSyncFailures();
         setIsStuckSync(false);
         // 2. Invalidate TanStack query cache for challenges
@@ -282,7 +289,7 @@ const AuthenticatedChallengeContent = memo(
       } finally {
         setIsResettingData(false);
       }
-    }, [queryClient, loadMyChallenges, refreshProfile, refreshPendingUploads, triggerToast]);
+    }, [queryClient, loadMyChallenges, refreshProfile, refreshPendingUploads, triggerToast, setLastVisitedChallengeId]);
 
     const {
       searchQuery,
@@ -354,6 +361,72 @@ const AuthenticatedChallengeContent = memo(
         (item: any) => !marathonIds.includes(item.challenge_id || item.challenge?.id)
       );
     }, [listColumn, playedData, filteredChallenges, dailyMarathonChallenges]);
+
+    // Resolve metadata for the Last Visited challenge (0ms via in-memory lists or localStorage cache)
+    const lastVisitedSummary = useMemo(() => {
+      if (!lastVisitedChallengeId) return null;
+
+      const findMatch = (list?: any[]) =>
+        list?.find((item: any) => (item.challenge_id || item.challenge?.id || item.id) === lastVisitedChallengeId);
+
+      const matchedEntry =
+        findMatch(dailyMarathonChallenges) ||
+        findMatch(myChallenges) ||
+        findMatch(filteredChallenges) ||
+        findMatch(playedData?.items);
+
+      let challengeObj: any = matchedEntry?.challenge || (matchedEntry?.word_length !== undefined ? matchedEntry : null);
+      const status: string | undefined = matchedEntry?.status;
+
+      if (!challengeObj) {
+        try {
+          const raw = safeLocalStorage.getItem(`wordle_challenge_cache_${lastVisitedChallengeId}`);
+          if (raw) {
+            challengeObj = JSON.parse(raw);
+          }
+        } catch {
+          // Ignore parse error
+        }
+      }
+
+      if (!challengeObj) return null;
+
+      const isMarathon = challengeObj.word_length === 1;
+      const isExpired = challengeObj.expires_at ? new Date(challengeObj.expires_at) < new Date() : false;
+      const isFinished = status === 'completed' || status === 'timed_out' || status === 'declined';
+      const title = challengeObj.is_bot_marathon
+        ? 'Daily Marathon'
+        : challengeObj.is_sentence
+          ? `${challengeObj.mode === 'LIVE' ? 'LIVE' : 'ASYNC'} · Sentence`
+          : isMarathon
+            ? `${challengeObj.mode === 'LIVE' ? 'LIVE' : 'ASYNC'} · Marathon`
+            : `${challengeObj.mode === 'LIVE' ? 'LIVE' : 'ASYNC'} · ${challengeObj.word_length} Letters`;
+
+      const hostName = challengeObj.is_bot_marathon
+        ? 'Variant Bot'
+        : challengeObj.creator?.username
+          ? formatUsername(challengeObj.creator.username)
+          : null;
+
+      const statusLabel = isExpired
+        ? 'Expired'
+        : isFinished
+          ? 'Done'
+          : status === 'playing'
+            ? 'In Progress'
+            : status === 'host'
+              ? 'Hosting'
+              : 'Open';
+
+      return {
+        id: lastVisitedChallengeId,
+        title,
+        hostName,
+        statusLabel,
+        isExpired,
+        isFinished,
+      };
+    }, [lastVisitedChallengeId, dailyMarathonChallenges, myChallenges, filteredChallenges, playedData?.items]);
 
     const toggleFilters = () => {
       if (showFilters) clearFilters();
@@ -514,6 +587,60 @@ const AuthenticatedChallengeContent = memo(
                         onReset={() => setIsResetConfirmOpen(true)}
                       />
 
+                      {/* Compact Last Visited Quick-Jump Bar */}
+                      {lastVisitedSummary && dismissedQuickJumpId !== lastVisitedSummary.id && (
+                        <div
+                          data-testid="last-visited-quick-jump"
+                          className="flex items-center justify-between gap-2.5 bg-correct/10 border border-correct/35 rounded-2xl px-3 py-2.5 shadow-[0_0_20px_rgba(34,197,94,0.1)]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleViewChallenge(lastVisitedSummary.id)}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left group cursor-pointer"
+                          >
+                            <div className="w-8 h-8 rounded-xl bg-correct/20 border border-correct/30 text-correct flex items-center justify-center shrink-0">
+                              <History size={15} />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[9px] font-black uppercase tracking-widest text-correct">
+                                  Last Visited
+                                </span>
+                                <span className="text-white/30 text-[9px]">·</span>
+                                <span
+                                  className={`text-[9px] font-black uppercase tracking-wider ${
+                                    lastVisitedSummary.isExpired
+                                      ? "text-red-400"
+                                      : lastVisitedSummary.isFinished
+                                        ? "text-correct"
+                                        : "text-white/60"
+                                  }`}
+                                >
+                                  {lastVisitedSummary.statusLabel}
+                                </span>
+                              </div>
+                              <p className="text-xs font-black text-white truncate">
+                                {lastVisitedSummary.title}
+                                {lastVisitedSummary.hostName && (
+                                  <span className="text-white/55 font-bold"> · @{lastVisitedSummary.hostName}</span>
+                                )}
+                              </p>
+                            </div>
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-correct text-black text-[10px] font-black uppercase tracking-widest shrink-0 group-hover:scale-[1.03] transition-transform">
+                              Open <ArrowUpRight size={12} strokeWidth={3} />
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDismissedQuickJumpId(lastVisitedSummary.id)}
+                            aria-label="Dismiss last visited shortcut"
+                            className="p-1.5 text-white/40 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer shrink-0"
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      )}
+
                       {/* Segmented Switcher for Columns */}
                       <div className="flex bg-white/5 p-0.5 sm:p-1 rounded-xl border border-white/10 gap-1 shrink-0">
                         {(["unplayed", "played"] as const).map((tab) => {
@@ -540,6 +667,7 @@ const AuthenticatedChallengeContent = memo(
                           <MarathonBanner
                             challenges={dailyMarathonChallenges}
                             allowFallbackShell={loading}
+                            lastVisitedChallengeId={lastVisitedChallengeId}
                             onClick={(challenge) => {
                               const cid = challenge.challenge_id || challenge.challenge?.id;
                               if (cid && cid !== "daily-marathon-shell") {
@@ -669,6 +797,7 @@ const AuthenticatedChallengeContent = memo(
                                 user={user}
                                 onSelect={handleViewChallenge}
                                 index={idx}
+                                isLastVisited={(item.challenge_id || item.challenge?.id) === lastVisitedChallengeId}
                               />
                             ))}
                             {displayChallenges.filter((i: any) => i._section === 'open').length > 0 && (
@@ -690,6 +819,7 @@ const AuthenticatedChallengeContent = memo(
                                 user={user}
                                 onSelect={handleViewChallenge}
                                 index={idx}
+                                isLastVisited={(item.challenge_id || item.challenge?.id) === lastVisitedChallengeId}
                               />
                             ))}
                           </>
@@ -702,6 +832,7 @@ const AuthenticatedChallengeContent = memo(
                                 user={user}
                                 onSelect={handleViewChallenge}
                                 index={idx}
+                                isLastVisited={(item.challenge_id || item.challenge?.id) === lastVisitedChallengeId}
                               />
                             ))}
                             {listColumn === 'played' && playedData && playedData.total > PLAYED_PAGE_SIZE && (

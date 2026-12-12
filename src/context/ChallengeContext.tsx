@@ -26,6 +26,8 @@ export interface ChallengeContextType {
     setSelectedChallenge: (c: Challenge | null) => void;
     myParticipation: ChallengeParticipant | null;
     setMyParticipation: (p: ChallengeParticipant | null) => void;
+    lastVisitedChallengeId: string | null;
+    setLastVisitedChallengeId: (id: string | null) => void;
     participants: ChallengeParticipant[];
     myChallenges: any[];
     availableProfiles: any[];

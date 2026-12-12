@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, ChevronRight, Sparkles, Trophy, Swords, Users } from 'lucide-react';
+import { CheckCircle2, ChevronRight, History, Sparkles, Trophy, Swords, Users } from 'lucide-react';
 import formatUsername from '../../utils/formatUsername';
 import { DAILY_CONFIG, URGENT_CONFIG } from '../../constants/marathon';
 import { getUserMarathonDailyStatus } from '../../utils/marathon';
@@ -15,6 +15,7 @@ interface MarathonBannerProps {
     compactWhenCompleted?: boolean;
     currentUserId?: string | null;
     todayDate?: string;
+    lastVisitedChallengeId?: string | null;
 }
 
 const BannerItem = ({
@@ -25,6 +26,7 @@ const BannerItem = ({
     compactWhenCompleted = false,
     currentUserId,
     todayDate,
+    isLastVisited = false,
 }: {
     challenge: any;
     onClick: (c: any) => void;
@@ -33,6 +35,7 @@ const BannerItem = ({
     compactWhenCompleted?: boolean;
     currentUserId?: string | null;
     todayDate?: string;
+    isLastVisited?: boolean;
 }) => {
     const [timeLeft, setTimeLeft] = useState<string>('');
     const [isUrgent, setIsUrgent] = useState(false);
@@ -130,16 +133,27 @@ const BannerItem = ({
     return (
         <div
             onClick={() => onClick(challenge)}
-            className={`w-full text-left bg-linear-to-r ${config.bg} border ${config.border} p-2 sm:p-2 sm:px-3 rounded-2xl ${config.hoverBorder} transition-all duration-300 relative overflow-hidden flex flex-col gap-3 shadow-xl backdrop-blur-md group cursor-pointer`}
+            data-last-visited={isLastVisited ? "true" : undefined}
+            className={`w-full text-left bg-linear-to-r ${config.bg} border ${
+                isLastVisited
+                    ? 'border-correct/60 ring-1 ring-correct/50 shadow-[0_0_24px_rgba(34,197,94,0.16)]'
+                    : `${config.border} shadow-xl`
+            } p-2 sm:p-2 sm:px-3 rounded-2xl ${config.hoverBorder} transition-all duration-300 relative overflow-hidden flex flex-col gap-3 backdrop-blur-md group cursor-pointer`}
         >
             <div className={`absolute top-0 right-0 h-14 w-30 bg-white/5 blur-3xl -mr-12 -mt-12 pointer-events-none group-hover:bg-white/10 transition-colors duration-500`} />
 
             <div className="flex items-center justify-between w-full relative z-10">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                     <span className={`flex items-center gap-1.5 px-1.5 py-1 rounded-full text-[9px] sm:text-[10px] font-black uppercase tracking-widest ${config.accent} text-white border border-white/10 shadow-[0_0_10px_rgba(255,255,255,0.1)]`}>
                         <Sparkles size={12} className="animate-pulse" />
                         Daily Marathon
                     </span>
+                    {isLastVisited && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-correct/20 border border-correct/40 text-correct text-[9px] font-black uppercase tracking-widest">
+                            <History size={10} />
+                            Last Visited
+                        </span>
+                    )}
                     {showTimer && timeLeft && (
                         <span className="text-[11px] text-white/60 font-medium">
                             {timeLeft !== 'Expired' ? (
@@ -224,6 +238,7 @@ export const MarathonBanner = ({
     compactWhenCompleted = false,
     currentUserId,
     todayDate,
+    lastVisitedChallengeId,
 }: MarathonBannerProps) => {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [direction, setDirection] = useState(0);
@@ -238,6 +253,17 @@ export const MarathonBanner = ({
             return dateA - dateB;
         });
     }, [challenges, allowFallbackShell]);
+
+    useEffect(() => {
+        if (!lastVisitedChallengeId || sortedChallenges.length <= 1) return;
+        const matchIdx = sortedChallenges.findIndex(
+            (c) => (c.challenge_id || c.challenge?.id || c.id) === lastVisitedChallengeId
+        );
+        if (matchIdx >= 0) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect
+            setCurrentIndex(matchIdx);
+        }
+    }, [lastVisitedChallengeId, sortedChallenges]);
 
     const paginate = (newDirection: number) => {
         setDirection(newDirection);
@@ -330,6 +356,12 @@ export const MarathonBanner = ({
                         compactWhenCompleted={compactWhenCompleted}
                         currentUserId={currentUserId}
                         todayDate={todayDate}
+                        isLastVisited={
+                            Boolean(lastVisitedChallengeId) &&
+                            (sortedChallenges[currentIndex].challenge_id ||
+                                sortedChallenges[currentIndex].challenge?.id ||
+                                sortedChallenges[currentIndex].id) === lastVisitedChallengeId
+                        }
                     />
                 </motion.div>
             </AnimatePresence>

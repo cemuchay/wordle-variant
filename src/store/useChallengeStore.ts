@@ -3,40 +3,28 @@ import { type Challenge, type ChallengeParticipant } from '../hooks/useChallenge
 import { MAX_ATTEMPTS, DEFAULT_WORD_LENGTH } from '../constants/game';
 import { safeLocalStorage } from '../utils/storage';
 
-const OPEN_CHALLENGE_SNAPSHOT_KEY = 'wordle_open_challenge_snapshot';
+const LEGACY_OPEN_CHALLENGE_SNAPSHOT_KEY = 'wordle_open_challenge_snapshot';
+const LAST_VISITED_CHALLENGE_KEY = 'wordle_challenge_last_visited_id';
 
-function loadOpenChallengeSnapshot(): {
-    selectedChallenge: Challenge | null;
-    myParticipation: ChallengeParticipant | null;
-} {
+function loadLastVisitedChallengeId(): string | null {
     try {
-        const raw = safeLocalStorage.getItem(OPEN_CHALLENGE_SNAPSHOT_KEY);
-        if (!raw) return { selectedChallenge: null, myParticipation: null };
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.selectedChallenge && typeof parsed.selectedChallenge.id === 'string') {
-            return {
-                selectedChallenge: parsed.selectedChallenge,
-                myParticipation: parsed.myParticipation || null,
-            };
+        // Remove legacy auto-reopen snapshot key if present
+        if (safeLocalStorage.getItem(LEGACY_OPEN_CHALLENGE_SNAPSHOT_KEY)) {
+            safeLocalStorage.removeItem(LEGACY_OPEN_CHALLENGE_SNAPSHOT_KEY);
         }
+        const stored = safeLocalStorage.getItem(LAST_VISITED_CHALLENGE_KEY);
+        return stored && stored !== 'null' && stored !== 'undefined' ? stored : null;
     } catch {
-        // Ignore parse error
+        return null;
     }
-    return { selectedChallenge: null, myParticipation: null };
 }
 
-function saveOpenChallengeSnapshot(
-    selectedChallenge: Challenge | null,
-    myParticipation: ChallengeParticipant | null,
-): void {
+function saveLastVisitedChallengeId(id: string | null): void {
     try {
-        if (!selectedChallenge) {
-            safeLocalStorage.removeItem(OPEN_CHALLENGE_SNAPSHOT_KEY);
+        if (!id) {
+            safeLocalStorage.removeItem(LAST_VISITED_CHALLENGE_KEY);
         } else {
-            safeLocalStorage.setItem(
-                OPEN_CHALLENGE_SNAPSHOT_KEY,
-                JSON.stringify({ selectedChallenge, myParticipation, savedAt: Date.now() }),
-            );
+            safeLocalStorage.setItem(LAST_VISITED_CHALLENGE_KEY, id);
         }
     } catch {
         // Ignore storage error
@@ -81,6 +69,7 @@ interface ChallengeState {
     // Selection State
     selectedChallenge: Challenge | null;
     myParticipation: ChallengeParticipant | null;
+    lastVisitedChallengeId: string | null;
 
     // Search & Filter State
     searchQuery: string;
@@ -107,6 +96,8 @@ interface ChallengeState {
     toggleInvite: (id: string) => void;
     setSelectedChallenge: (c: Challenge | null) => void;
     setMyParticipation: (p: ChallengeParticipant | null) => void;
+    setLastVisitedChallengeId: (id: string | null) => void;
+    returnToHomeLobby: () => void;
     setSearchQuery: (q: string) => void;
     setStatusFilter: (f: 'ALL' | 'ACTIVE' | 'COMPLETED') => void;
     setModeFilter: (m: 'ALL' | 'LIVE' | 'ANYTIME') => void;
@@ -116,11 +107,9 @@ interface ChallengeState {
     resetForm: () => void;
 }
 
-const initialOpenSnapshot = loadOpenChallengeSnapshot();
-
 export const useChallengeStore = create<ChallengeState>((set) => ({
-    // Initial State
-    activeTab: initialOpenSnapshot.selectedChallenge ? 'join' : 'my',
+    // Initial State — always start at the Challenges Home Lobby
+    activeTab: 'my',
     isPlaying: false,
     joinId: '',
     previewParticipant: null,
@@ -134,8 +123,9 @@ export const useChallengeStore = create<ChallengeState>((set) => ({
     maxAttempts: MAX_ATTEMPTS,
     maxTime: null,
     invitedIds: [],
-    selectedChallenge: initialOpenSnapshot.selectedChallenge,
-    myParticipation: initialOpenSnapshot.myParticipation,
+    selectedChallenge: null,
+    myParticipation: null,
+    lastVisitedChallengeId: loadLastVisitedChallengeId(),
     searchQuery: '',
     statusFilter: 'ALL',
     modeFilter: 'ALL',
@@ -166,12 +156,25 @@ export const useChallengeStore = create<ChallengeState>((set) => ({
             : [...state.invitedIds, id]
     })),
     setSelectedChallenge: (selectedChallenge) => set((state) => {
-        saveOpenChallengeSnapshot(selectedChallenge, selectedChallenge ? state.myParticipation : null);
-        return { selectedChallenge };
+        if (selectedChallenge?.id) {
+            saveLastVisitedChallengeId(selectedChallenge.id);
+            return { selectedChallenge, lastVisitedChallengeId: selectedChallenge.id };
+        }
+        return { selectedChallenge, lastVisitedChallengeId: state.lastVisitedChallengeId };
     }),
-    setMyParticipation: (myParticipation) => set((state) => {
-        saveOpenChallengeSnapshot(state.selectedChallenge, myParticipation);
-        return { myParticipation };
+    setMyParticipation: (myParticipation) => set({ myParticipation }),
+    setLastVisitedChallengeId: (lastVisitedChallengeId) => {
+        saveLastVisitedChallengeId(lastVisitedChallengeId);
+        set({ lastVisitedChallengeId });
+    },
+    returnToHomeLobby: () => set({
+        selectedChallenge: null,
+        myParticipation: null,
+        isPlaying: false,
+        previewParticipant: null,
+        previewMarathonLength: null,
+        previewMarathonGameIndex: null,
+        activeTab: 'my',
     }),
     setSearchQuery: (searchQuery) => set({ searchQuery }),
     setStatusFilter: (statusFilter) => set({ statusFilter }),

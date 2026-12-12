@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { CHALLENGE_LIMITS } from "../../constants/challenge";
 import { memo, useState, useEffect, useMemo, useCallback } from "react";
+import { History } from "lucide-react";
 import { parseMarathonGames } from "../../utils/marathon";
 import formatUsername from "../../utils/formatUsername";
 
@@ -130,11 +131,13 @@ export const ChallengeItem = memo(function ChallengeItem({
   user,
   onSelect,
   index,
+  isLastVisited = false,
 }: {
   item: any;
   user: any;
   onSelect: (id: string) => void;
   index: number;
+  isLastVisited?: boolean;
 }) {
   const { challenge, status, score, challenge_id } = item;
   const {
@@ -250,8 +253,21 @@ export const ChallengeItem = memo(function ChallengeItem({
   return (
     <button
       onClick={handleSelect}
-      className={`w-full text-left bg-linear-to-br ${bgGradient} ${borderAccent} border border-white/5 p-3 sm:p-4 rounded-3xl hover:bg-white/10 transition-all duration-300 relative overflow-hidden`}
+      data-last-visited={isLastVisited ? "true" : undefined}
+      className={`w-full text-left bg-linear-to-br ${bgGradient} ${borderAccent} border ${
+        isLastVisited
+          ? "border-correct/50 ring-1 ring-correct/50 shadow-[0_0_20px_rgba(34,197,94,0.14)]"
+          : "border-white/5"
+      } p-3 sm:p-4 rounded-3xl hover:bg-white/10 transition-all duration-300 relative overflow-hidden cursor-pointer`}
     >
+      {isLastVisited && (
+        <div className="flex items-center gap-1.5 mb-1.5">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-correct/15 border border-correct/40 text-correct text-[9px] font-black uppercase tracking-widest">
+            <History size={10} />
+            Last Visited
+          </span>
+        </div>
+      )}
       {/* Row 1: Header */}
       <div className="flex items-center justify-between w-full mb-2">
         <div className="flex items-center gap-1.5 text-xs sm:text-sm font-black text-white">
