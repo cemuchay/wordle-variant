@@ -189,6 +189,20 @@ export const generateWordUpQuestions = async (
       });
    }
 
+   if (category === "logos") {
+      const [{ generateLogoMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/logos/engine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateLogoMatch(seed, count, {
+         category: "logos",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
    const specificTypes: WordUpQuestion["type"][] = [
       "real_fake",
       "length",

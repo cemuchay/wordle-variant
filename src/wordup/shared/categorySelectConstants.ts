@@ -181,6 +181,13 @@ export const CATEGORY_STYLE_MAP: Record<
       border: "border-fuchsia-500/50 text-fuchsia-400",
       svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
    },
+   logos: {
+      emoji: "🎨",
+      gradient: "from-rose-950/40 via-fuchsia-900/20 to-slate-950/40",
+      glow: "shadow-[0_0_20px_rgba(244,63,94,0.20)]",
+      border: "border-rose-500/50 text-rose-400",
+      svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/><path d="M12 7.5a5.5 5.5 0 0 0 0 9"/></svg>`,
+   },
    mental_math_blitz: {
       emoji: "🧮",
       gradient: "from-pink-950/40 via-pink-900/20 to-slate-950/40",

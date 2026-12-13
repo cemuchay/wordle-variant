@@ -34,6 +34,12 @@ export const CATEGORIES = [
       featured: true,
    },
    {
+      id: "logos",
+      name: "Logos",
+      desc: "Lightning-fast visual brand recognition — name 150+ iconic emblems, conquer 2×2 logo grids, monochrome silhouettes, color traps, and hidden design stories.",
+      featured: true,
+   },
+   {
       id: "chemistry",
       name: "Chemistry",
       desc: "Master elements, stoichiometry, balancing equations, pH, redox, VSEPR molecular geometry, organic functional groups, and lab tests across 12 rapid-fire disciplines.",
