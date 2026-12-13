@@ -235,7 +235,7 @@ export function simulatePersonalityBotResponse(
    if (hasVeryLongOptions) promptOffset += 0.65;
    else if (hasLongOptions) promptOffset += 0.32;
 
-   // Archetype-aware reading speed calibration for English Language questions
+   // Archetype-aware reading & calculation speed calibration for English and Mathematics
    const qType = String(question?.type || "");
    if (
       qType === "english_spot_error" ||
@@ -250,6 +250,28 @@ export function simulatePersonalityBotResponse(
       qType === "english_preposition"
    ) {
       promptOffset = Math.max(0, promptOffset - 0.12);
+   } else if (
+      qType === "adv_math_integrals" ||
+      qType === "adv_math_matrices" ||
+      qType === "adv_math_combinatorics" ||
+      qType === "adv_math_adv_probability" ||
+      qType === "adv_math_limits_series"
+   ) {
+      promptOffset += 0.42;
+   } else if (
+      qType === "math_word_units" ||
+      qType === "math_ratios" ||
+      qType === "math_percentages" ||
+      qType === "adv_math_derivatives" ||
+      qType === "adv_math_quadratics"
+   ) {
+      promptOffset += 0.22;
+   } else if (
+      qType === "math_arithmetic" ||
+      qType === "math_exponents" ||
+      qType === "math_order_ops"
+   ) {
+      promptOffset = Math.max(0, promptOffset - 0.16);
    }
 
    // Realistic chance the bot runs out of time completely (especially on long questions or long options)

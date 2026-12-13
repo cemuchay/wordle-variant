@@ -357,6 +357,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "math_branches",
       category: "maths",
       requiredKeys: ["branch"],
+      answerKey: "branch",
       prompts: [
          "Which branch of mathematics does the theorem '{label}' belong to?",
          "The concept of '{label}' is studied under which mathematical branch?",
@@ -372,6 +373,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "math_geometric_sides",
       category: "maths",
       requiredKeys: ["sides_count"],
+      answerKey: "sides_count",
       prompts: [
          "In geometry, how many sides does a '{label}' have?",
          "What is the number of sides in a geometric '{label}'?",
@@ -387,6 +389,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "math_angles_sum",
       category: "maths",
       requiredKeys: ["sum_of_angles"],
+      answerKey: "sum_of_angles",
       prompts: [
          "What is the sum of the interior angles of a '{label}'?",
          "In Euclidean geometry, the interior angles of a '{label}' always sum to how many degrees?",
@@ -402,6 +405,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "math_dimensions",
       category: "maths",
       requiredKeys: ["dimensions"],
+      answerKey: "dimensions",
       prompts: [
          "How many dimensions does a geometric '{label}' occupy?",
          "In spatial geometry, a '{label}' exists in how many dimensions?",
@@ -417,6 +421,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "math_constant_approx",
       category: "maths",
       requiredKeys: ["approximate_value"],
+      answerKey: "approximate_value",
       prompts: [
          "What is the approximate numerical value of the mathematical constant '{label}'?",
          "Which value represents the mathematical constant '{label}'?",
@@ -432,6 +437,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "math_operations",
       category: "maths",
       requiredKeys: ["inverse_operation"],
+      answerKey: "inverse_operation",
       prompts: [
          "What is the mathematical inverse operation of '{label}'?",
          "Which arithmetic or algebraic operation directly reverses '{label}'?",
@@ -447,6 +453,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "math_identity_element",
       category: "maths",
       requiredKeys: ["identity_element"],
+      answerKey: "identity_element",
       prompts: [
          "What is the identity element for the operation '{label}'?",
          "In algebra, which number acts as the identity element for '{label}'?",
@@ -462,6 +469,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "math_history",
       category: "maths",
       requiredKeys: ["originated_by"],
+      answerKey: "originated_by",
       prompts: [
          "Which ancient or modern mathematician is credited with inventing or originating the '{label}'?",
          "Who is the historical mathematical figure behind the '{label}'?",

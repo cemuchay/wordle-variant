@@ -14,8 +14,13 @@ export const CATEGORIES = [
    // Procedural knowledge categories
    {
       id: "maths",
-      name: "Mathematics",
-      desc: "Enter the calculation chamber. Master rapid arithmetic, solve geometric sequences, tackle algebraic equations, and prove your numerical dominance under pressure.",
+      name: "Basic Maths",
+      desc: "Sharpen your mental-maths reflexes across 12 rapid-fire disciplines — arithmetic shortcuts, order of operations, fractions, percentages, ratios, algebra, patterns, geometry, and stats.",
+   },
+   {
+      id: "advanced_maths",
+      name: "Advanced Mathematics",
+      desc: "Enter the higher-maths arena — derivatives, integrals, limits, matrices, trigonometry, complex numbers, logarithms, combinatorics, probability, and number theory under a 10-second clock.",
    },
    {
       id: "english_language",

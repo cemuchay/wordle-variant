@@ -1099,7 +1099,9 @@ function resolveHandcraftedQuestion(hq: any, rng: () => number): any {
       choices: shuffledFinalChoices,
       answer: finalAnswer,
       explanation: finalExplanation,
-      ...(resolvedType.startsWith("english_") ? { preserveCase: true } : {}),
+      ...(resolvedType.startsWith("english_") || resolvedType.startsWith("math_") || resolvedType.startsWith("adv_math_")
+         ? { preserveCase: true }
+         : {}),
       ...(typeof hq?.difficulty === "number" ? { difficulty: hq.difficulty } : {}),
       ...(finalImageUrl ? { imageUrl: finalImageUrl } : {}),
    };
@@ -1248,8 +1250,10 @@ serve(async (req) => {
         );
 
         const config = await fetchQuestionConfigFromDB(category, supabaseClient);
+        const isMathCategory =
+           category === "maths" || category === "advanced_maths" || category === "math_fundamentals";
         const skipUnusedEntityFetch =
-           category === "english_language" && config.proceduralWeight >= 1.0;
+           (category === "english_language" || isMathCategory) && config.proceduralWeight >= 1.0;
 
         // ── Entity fetch: unseen-first with progressive widening ──
         const COMFORT_LIMIT = 80;
@@ -1510,7 +1514,8 @@ serve(async (req) => {
 
               const isEnglishCat =
                  category === "english_language" || category === "english_fundamentals";
-              const eligibleEnriched = isEnglishCat
+              const isTierGatedProceduralCat = isEnglishCat || isMathCategory;
+              const eligibleEnriched = isTierGatedProceduralCat
                  ? enriched.filter((q: any) => {
                       if (q.difficultyProximity > 1) return false;
                       const normPrompt = String(q.prompt || "")
@@ -1659,6 +1664,9 @@ serve(async (req) => {
       let englishSliceUsedArchetypes = new Set<string>();
       let englishLastArchetype: string | null = null;
       const englishUsedConceptKeys = new Set<string>();
+      let mathSliceUsedArchetypes = new Set<string>();
+      let mathLastArchetype: string | null = null;
+      const mathUsedConceptKeys = new Set<string>();
 
       const isSoloOrBotMatch =
          isPrefetch || !existing || Boolean(existing.is_bot_match) || playerIds.length <= 1;
@@ -1667,6 +1675,7 @@ serve(async (req) => {
       for (let i = 0; i < targetQuestionCount; i++) {
          if (i > 0 && i % 7 === 0) {
             englishSliceUsedArchetypes = new Set<string>();
+            mathSliceUsedArchetypes = new Set<string>();
          }
          const attempts = 5;
          let q: any = null;
@@ -1680,10 +1689,12 @@ serve(async (req) => {
 
              const isEnglishCategory =
                 category === "english_language" || category === "english_fundamentals";
-             const baseWeave = config.handcraftedWeaveProbability ?? (isEnglishCategory ? 0.2 : 0.4);
-             // Keep English primarily powered by the 16-archetype procedural Match Director
-             // while weaving showcase handcrafted questions cleanly (~20% cap).
-             const weaveProb = isEnglishCategory
+             const baseWeave =
+                config.handcraftedWeaveProbability ??
+                (isEnglishCategory || isMathCategory ? 0.2 : 0.4);
+             // Keep English and Mathematics primarily powered by their procedural Match Directors
+             // while weaving tiered showcase handcrafted gems cleanly (~15-20% cap).
+             const weaveProb = isEnglishCategory || isMathCategory
                 ? Math.min(baseWeave, 0.25)
                 : baseWeave * (1.5 - targetDifficulty * 0.15);
 
@@ -1737,7 +1748,23 @@ serve(async (req) => {
 
             // Procedural paths (if handcrafted didn't produce a question)
             if (!q) {
-               if (category === "maths") {
+               if (isMathCategory) {
+                  const combinedExcludePrompts = new Set<string>([
+                     ...clientExcludePromptSet,
+                     ...generatedPrompts,
+                  ]);
+                  const mathContext = {
+                     targetDifficulty,
+                     roundIndex: i,
+                     totalRounds: targetQuestionCount,
+                     category,
+                     usedArchetypes: mathSliceUsedArchetypes,
+                     lastArchetype: mathLastArchetype,
+                     usedConceptKeys: mathUsedConceptKeys,
+                     excludePrompts: combinedExcludePrompts,
+                     excludeConceptKeys: clientExcludeConceptSet,
+                     weakArchetypes: effectiveWeakArchetypes,
+                  };
                   // When under seen cap, prefer unseen entities
                   chosenEntity = matchSeenCount < MATCH_SEEN_CAP
                      ? (entityList.length > 0 ? getNextUnseenEntity() || getNextEntity() : null)
@@ -1749,7 +1776,24 @@ serve(async (req) => {
                      roundRng,
                      variant,
                      config.proceduralWeight,
+                     mathContext,
                   );
+                  if (q) {
+                     if (chosenEntity?.id) {
+                        usedIds.delete(chosenEntity.id);
+                     }
+                     chosenEntity = null;
+                  } else if (chosenEntity) {
+                     q = generateQuestion(
+                        roundSeed,
+                        chosenEntity,
+                        entityList,
+                        variant,
+                        category,
+                        config.variantWeights,
+                        dbTemplatesList,
+                     );
+                  }
                   hqChosen = null;
                } else if (category === "english_language" || category === "english_fundamentals") {
                   const combinedExcludePrompts = new Set<string>([
@@ -1871,7 +1915,18 @@ serve(async (req) => {
                             } else if (category === "flag_bearer") {
                                q = buildLowPoolFallbackQuestion(null, "flag_bearer", roundRng);
                             } else {
-                               q = generateMathsQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight);
+                               q = generateMathsQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight, {
+                                  targetDifficulty,
+                                  roundIndex: i,
+                                  totalRounds: targetQuestionCount,
+                                  category: isMathCategory ? category : "maths",
+                                  usedArchetypes: mathSliceUsedArchetypes,
+                                  lastArchetype: mathLastArchetype,
+                                  usedConceptKeys: mathUsedConceptKeys,
+                                  excludePrompts: new Set<string>([...clientExcludePromptSet, ...generatedPrompts]),
+                                  excludeConceptKeys: clientExcludeConceptSet,
+                                  weakArchetypes: effectiveWeakArchetypes,
+                               });
                             }
                             hqChosen = null;
                          }
@@ -1893,7 +1948,18 @@ serve(async (req) => {
                           } else if (category === "flag_bearer") {
                              q = buildLowPoolFallbackQuestion(null, "flag_bearer", roundRng);
                           } else {
-                             q = generateMathsQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight);
+                             q = generateMathsQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight, {
+                                targetDifficulty,
+                                roundIndex: i,
+                                totalRounds: targetQuestionCount,
+                                category: isMathCategory ? category : "maths",
+                                usedArchetypes: mathSliceUsedArchetypes,
+                                lastArchetype: mathLastArchetype,
+                                usedConceptKeys: mathUsedConceptKeys,
+                                excludePrompts: new Set<string>([...clientExcludePromptSet, ...generatedPrompts]),
+                                excludeConceptKeys: clientExcludeConceptSet,
+                                weakArchetypes: effectiveWeakArchetypes,
+                             });
                           }
                          hqChosen = null;
                       }
@@ -1922,14 +1988,22 @@ serve(async (req) => {
                   ? `${cleanedPrompt}::${String(q.imageUrl).trim().toLowerCase()}`
                   : cleanedPrompt;
                // Allow duplicates only if we run out of unique entities to prevent infinite loops
-                if (!generatedPrompts.has(promptDedupKey) || shuffledEntities.length <= questions.length) {
+                if (
+                   !generatedPrompts.has(promptDedupKey) ||
+                   (!isEnglishCategory && !isMathCategory && shuffledEntities.length <= questions.length)
+                ) {
                    generatedPrompts.add(promptDedupKey);
                    if (q.type && String(q.type).startsWith("english_")) {
                       englishSliceUsedArchetypes.add(q.type);
                       englishLastArchetype = q.type;
                    }
+                   if (q.type && (String(q.type).startsWith("math_") || String(q.type).startsWith("adv_math_"))) {
+                      mathSliceUsedArchetypes.add(q.type);
+                      mathLastArchetype = q.type;
+                   }
                    if (q.conceptKey) {
                       englishUsedConceptKeys.add(String(q.conceptKey));
+                      mathUsedConceptKeys.add(String(q.conceptKey));
                    }
                    if (chosenEntity) {
                       if (chosenEntity.id && UUID_RX.test(chosenEntity.id) && !q.entityId) {
@@ -2001,6 +2075,35 @@ serve(async (req) => {
                   englishLastArchetype = fallbackEnglish.type;
                   englishUsedConceptKeys.add(fallbackEnglish.conceptKey);
                   questions.push(fallbackEnglish);
+                  continue;
+               }
+            } else if (isMathCategory) {
+               const fallbackRng = createSeededRandom(hashSeed(fallbackSeed));
+               const fallbackMath = generateMathsQuestion(
+                  fallbackSeed,
+                  null,
+                  [],
+                  fallbackRng,
+                  0,
+                  1.0,
+                  {
+                     targetDifficulty,
+                     roundIndex: i,
+                     totalRounds: targetQuestionCount,
+                     category,
+                     usedArchetypes: mathSliceUsedArchetypes,
+                     lastArchetype: mathLastArchetype,
+                     usedConceptKeys: mathUsedConceptKeys,
+                     excludePrompts: generatedPrompts,
+                     excludeConceptKeys: clientExcludeConceptSet,
+                     weakArchetypes: effectiveWeakArchetypes,
+                  },
+               );
+               if (fallbackMath) {
+                  mathSliceUsedArchetypes.add(fallbackMath.type);
+                  mathLastArchetype = fallbackMath.type;
+                  mathUsedConceptKeys.add(fallbackMath.conceptKey);
+                  questions.push(fallbackMath);
                   continue;
                }
             }

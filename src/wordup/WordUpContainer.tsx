@@ -153,10 +153,15 @@ export const WordUpContainer = ({
             try {
                const { getQuestionRequestContext, recordPlayedQuestions } = await import("./shared/questionHistoryService");
                const { getWeakEnglishArchetypes } = await import("./shared/englishMasteryService");
+               const { getWeakMathArchetypes } = await import("./shared/mathMasteryService");
                const { userId, excludeQuestionIds, excludeEntityIds, excludePrompts, excludeConceptKeys } = await getQuestionRequestContext(cat);
                const weakArchetypes =
-                  config.mode === "live_bot" && (cat === "english_language" || cat === "english_fundamentals")
-                     ? getWeakEnglishArchetypes()
+                  config.mode === "live_bot"
+                     ? cat === "english_language" || cat === "english_fundamentals"
+                        ? getWeakEnglishArchetypes()
+                        : cat === "maths" || cat === "advanced_maths" || cat === "math_fundamentals"
+                          ? getWeakMathArchetypes(cat)
+                          : []
                      : [];
                const { data: edgeData } = await supabase.functions.invoke(
                   "generate-match-questions",

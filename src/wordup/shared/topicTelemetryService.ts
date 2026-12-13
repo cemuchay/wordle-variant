@@ -40,6 +40,7 @@ export const TOPIC_HUMAN_BASELINES: Record<
    chemistry:         { sampleCount: 25, avgTime: 2.50, p25Time: 1.55, medianTime: 2.35, p75Time: 3.40, avgAccuracy: 0.73 },
    physics:           { sampleCount: 25, avgTime: 2.70, p25Time: 1.70, medianTime: 2.55, p75Time: 3.70, avgAccuracy: 0.72 },
    maths:             { sampleCount: 25, avgTime: 2.85, p25Time: 1.75, medianTime: 2.65, p75Time: 3.90, avgAccuracy: 0.74 },
+   advanced_maths:    { sampleCount: 25, avgTime: 3.15, p25Time: 1.95, medianTime: 2.95, p75Time: 4.35, avgAccuracy: 0.69 },
    reverse_wordle:    { sampleCount: 25, avgTime: 3.10, p25Time: 1.95, medianTime: 2.90, p75Time: 4.20, avgAccuracy: 0.71 },
 };
 

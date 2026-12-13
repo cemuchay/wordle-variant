@@ -9,6 +9,7 @@ import { type PausedMatch } from "../shared/pauseStorage";
 import { RankingView } from "../shared/RankingView";
 import { WordUpAvatar } from "../shared/WordUpAvatar";
 import EnglishPromptRenderer from "../shared/EnglishPromptRenderer";
+import FormulaRenderer from "../shared/FormulaRenderer";
 import { formatQuestionTypeBadge, getQuestionBadgeToneClass } from "../shared/questionDisplay";
 import {
    computeEnglishMasterySummary,
@@ -21,6 +22,17 @@ import {
    type EnglishSkillStatsMap,
    type SavedEnglishRule,
 } from "../shared/englishMasteryService";
+import {
+   computeMathMasterySummary,
+   getMathRankTitle,
+   loadLocalMathSkillStats,
+   loadLocalSavedMathFormulas,
+   removeSavedMathFormula,
+   syncMathSkillStatsFromServer,
+   syncSavedMathFormulasFromServer,
+   type MathSkillStatsMap,
+   type SavedMathFormula,
+} from "../shared/mathMasteryService";
 import { supabase } from "../../lib/supabaseClient";
 import { Z_INDEX } from "../../constants/ui";
 import { useApp } from "../../context/AppContext";
@@ -65,8 +77,14 @@ export const TopicDetailsView = ({
    const [categoryStats, setCategoryStats] = useState<ProfileStats | null>(null);
    const [englishStats, setEnglishStats] = useState<EnglishSkillStatsMap>(() => loadLocalEnglishSkillStats());
    const [savedRules, setSavedRules] = useState<SavedEnglishRule[]>(() => loadLocalSavedRules("english_language"));
+   const [mathStats, setMathStats] = useState<MathSkillStatsMap>(() => loadLocalMathSkillStats());
+   const [savedMathFormulas, setSavedMathFormulas] = useState<SavedMathFormula[]>(() =>
+      loadLocalSavedMathFormulas(categoryId),
+   );
    const inviteSectionRef = useRef<HTMLDivElement | null>(null);
    const isEnglishTopic = categoryId === "english_language" || categoryId === "english_fundamentals";
+   const isMathTopic =
+      categoryId === "maths" || categoryId === "advanced_maths" || categoryId === "math_fundamentals";
 
    const { triggerToast } = useApp();
    const { createMatch } = useAsyncMatchmaking(currentUser, categoryId, triggerToast);
@@ -195,8 +213,11 @@ export const TopicDetailsView = ({
    useEffect(() => {
       if (!isEnglishTopic) return;
       let cancelled = false;
-      setEnglishStats(loadLocalEnglishSkillStats());
-      setSavedRules(loadLocalSavedRules("english_language"));
+      Promise.resolve().then(() => {
+         if (cancelled) return;
+         setEnglishStats(loadLocalEnglishSkillStats());
+         setSavedRules(loadLocalSavedRules("english_language"));
+      });
       void syncEnglishSkillStatsFromServer(currentUser?.id).then((merged) => {
          if (!cancelled) setEnglishStats(merged);
       });
@@ -208,7 +229,27 @@ export const TopicDetailsView = ({
       };
    }, [isEnglishTopic, currentUser?.id]);
 
+   useEffect(() => {
+      if (!isMathTopic) return;
+      let cancelled = false;
+      Promise.resolve().then(() => {
+         if (cancelled) return;
+         setMathStats(loadLocalMathSkillStats());
+         setSavedMathFormulas(loadLocalSavedMathFormulas(categoryId));
+      });
+      void syncMathSkillStatsFromServer().then((merged) => {
+         if (!cancelled) setMathStats(merged);
+      });
+      void syncSavedMathFormulasFromServer(categoryId).then((formulas) => {
+         if (!cancelled) setSavedMathFormulas(formulas);
+      });
+      return () => {
+         cancelled = true;
+      };
+   }, [isMathTopic, categoryId, currentUser?.id]);
+
    const englishMastery = isEnglishTopic ? computeEnglishMasterySummary(englishStats) : null;
+   const mathMastery = isMathTopic ? computeMathMasterySummary(categoryId, mathStats) : null;
 
    const categoryObj = CATEGORIES.find((c) => c.id === categoryId) || CATEGORIES[0];
    const style = CATEGORY_STYLE_MAP[categoryId] || DEFAULT_STYLE;
@@ -414,6 +455,71 @@ export const TopicDetailsView = ({
                               )}
                            </div>
                         )}
+
+                        {/* Mathematics Mastery Profile Card (Basic & Advanced, Synced Across Devices) */}
+                        {isMathTopic && mathMastery && (
+                           <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 shadow-lg">
+                              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                                 <div className="flex items-center gap-1.5">
+                                    <Sparkles
+                                       size={14}
+                                       className={categoryId === "advanced_maths" ? "text-cyan-400" : "text-orange-400"}
+                                    />
+                                    <span className="text-[11px] font-black uppercase tracking-wider text-white">
+                                       {categoryId === "advanced_maths" ? "Advanced Math Mastery" : "Basic Maths Mastery"}
+                                    </span>
+                                 </div>
+                                 <span
+                                    className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg border ${
+                                       categoryId === "advanced_maths"
+                                          ? "bg-cyan-500/15 border-cyan-400/30 text-cyan-300"
+                                          : "bg-orange-500/15 border-orange-400/30 text-orange-300"
+                                    }`}
+                                 >
+                                    {getMathRankTitle(categoryStats?.rating ?? 600, categoryId)}
+                                 </span>
+                              </div>
+
+                              <div className="space-y-2.5">
+                                 {mathMastery.pillars.map((pillar) => (
+                                    <div key={pillar.id} className="space-y-1">
+                                       <div className="flex items-center justify-between text-[10px] font-bold">
+                                          <span className={`uppercase tracking-wider font-black ${pillar.textClass}`}>
+                                             {pillar.label}
+                                          </span>
+                                          <span className="text-white/75">
+                                             {pillar.accuracyPct !== null
+                                                ? `${pillar.accuracyPct}% (${pillar.correct}/${pillar.attempts})${pillar.avgTimeSec ? ` • ${pillar.avgTimeSec}s` : ""}`
+                                                : "Unplayed"}
+                                          </span>
+                                       </div>
+                                       <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                                          <div
+                                             className={`h-full rounded-full transition-all duration-500 ${pillar.barClass}`}
+                                             style={{ width: `${pillar.accuracyPct ?? 0}%` }}
+                                          />
+                                       </div>
+                                    </div>
+                                 ))}
+                              </div>
+
+                              {mathMastery.weakestArchetype ? (
+                                 <div className="pt-1.5 border-t border-white/10 flex items-center justify-between text-[10px]">
+                                    <span className="text-white/55 font-bold uppercase tracking-wider">
+                                       Growth Focus
+                                    </span>
+                                    <span className="text-amber-300 font-black uppercase tracking-wider">
+                                       {mathMastery.weakestArchetype.label} ({mathMastery.weakestArchetype.accuracyPct}%)
+                                    </span>
+                                 </div>
+                              ) : (
+                                 <p className="text-[10px] text-white/50 font-bold text-center pt-1">
+                                    Play matches to track your 4-pillar accuracy & speed across 12{" "}
+                                    {categoryId === "advanced_maths" ? "Advanced Math" : "Basic Maths"} disciplines.
+                                 </p>
+                              )}
+                           </div>
+                        )}
                      </div>
 
                      {/* RIGHT COLUMN: Action Buttons & Collapsible Challenge Panel */}
@@ -481,19 +587,91 @@ export const TopicDetailsView = ({
                               <span>Challenge a Friend</span>
                            </button>
 
-                           {isEnglishTopic && (
+                           {(isEnglishTopic || isMathTopic) && (
                               <button
                                  type="button"
                                  onClick={() => setShowSavedRules((prev) => !prev)}
                                  className="w-full bg-white/5 hover:bg-white/10 border border-white/15 text-white font-black uppercase py-3.5 rounded-2xl flex items-center justify-center gap-2 tracking-widest transition-all cursor-pointer text-xs"
                               >
                                  <Bookmark size={15} className="text-amber-300" />
-                                 <span>Saved Rules Notebook ({savedRules.length})</span>
+                                 <span>
+                                    {isMathTopic
+                                       ? `Saved Formulas Notebook (${savedMathFormulas.length})`
+                                       : `Saved Rules Notebook (${savedRules.length})`}
+                                 </span>
                               </button>
                            )}
                         </div>
 
-                        {/* Collapsible Saved Rules / Mistake Notebook Drawer */}
+                        {/* Collapsible Saved Rules / Formulas Notebook Drawer */}
+                        <AnimatePresence>
+                           {isMathTopic && showSavedRules && (
+                              <motion.div
+                                 initial={{ opacity: 0, height: 0 }}
+                                 animate={{ opacity: 1, height: "auto" }}
+                                 exit={{ opacity: 0, height: 0 }}
+                                 className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 overflow-hidden"
+                              >
+                                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                                    <div className="flex items-center gap-1.5">
+                                       <Bookmark size={14} className="text-amber-300" />
+                                       <span className="text-xs font-black uppercase tracking-wider text-white">
+                                          Saved Formulas ({savedMathFormulas.length})
+                                       </span>
+                                    </div>
+                                    <button
+                                       type="button"
+                                       onClick={() => setShowSavedRules(false)}
+                                       className="text-white/50 hover:text-white cursor-pointer"
+                                    >
+                                       <X size={14} />
+                                    </button>
+                                 </div>
+
+                                 {savedMathFormulas.length === 0 ? (
+                                    <p className="text-[11px] text-white/55 font-bold py-3 text-center leading-relaxed">
+                                       No formulas saved yet. Tap "Save Formula" on any question after a match to build your formula deck.
+                                    </p>
+                                 ) : (
+                                    <div className="space-y-2.5 max-h-[260px] overflow-y-auto scrollbar-hide pr-0.5">
+                                       {savedMathFormulas.map((formula) => (
+                                          <div
+                                             key={formula.ruleKey}
+                                             className="bg-black/30 border border-white/10 rounded-xl p-3 space-y-1.5 text-left"
+                                          >
+                                             <div className="flex items-center justify-between gap-2">
+                                                <span className={`text-[9px] font-black uppercase tracking-wider ${getQuestionBadgeToneClass(formula.archetype)}`}>
+                                                   {formatQuestionTypeBadge(formula.archetype)}
+                                                </span>
+                                                <button
+                                                   type="button"
+                                                   onClick={() => {
+                                                      const next = removeSavedMathFormula(formula.ruleKey, categoryId);
+                                                      setSavedMathFormulas(next);
+                                                   }}
+                                                   className="p-1 rounded-md text-white/40 hover:text-red-400 hover:bg-white/5 transition-colors cursor-pointer"
+                                                   title="Mark mastered / remove"
+                                                >
+                                                   <Trash2 size={12} />
+                                                </button>
+                                             </div>
+                                             <div className="text-[11px] font-bold text-white leading-snug">
+                                                <FormulaRenderer text={formula.prompt} category={categoryId} />
+                                             </div>
+                                             <p className="text-[10px] text-correct font-bold">
+                                                Answer: <FormulaRenderer text={formula.answer} category={categoryId} />
+                                             </p>
+                                             <p className="text-[10px] text-amber-200/90 leading-relaxed">
+                                                💡 <FormulaRenderer text={formula.explanation} category={categoryId} />
+                                             </p>
+                                          </div>
+                                       ))}
+                                    </div>
+                                 )}
+                              </motion.div>
+                           )}
+                        </AnimatePresence>
+
                         <AnimatePresence>
                            {isEnglishTopic && showSavedRules && (
                               <motion.div

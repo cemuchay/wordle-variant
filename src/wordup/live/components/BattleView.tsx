@@ -22,6 +22,7 @@ import {
    formatQuestionTypeBadge,
    getQuestionBadgeToneClass,
    isEnglishQuestion,
+   isMathQuestion,
    shouldPreserveChoiceCase,
 } from "../../shared/questionDisplay";
 import { getQuestionDuration } from "../hooks/useGameEngine.core";
@@ -633,10 +634,11 @@ export const BattleView = ({
                </div>
             )}
 
-            {/* Instant Post-Round Micro-Rule Pill for English Language */}
+            {/* Instant Post-Round Micro-Rule / Worked-Step Pill for English & Mathematics */}
             {revealAnswers &&
                activeQuestion.explanation &&
-               isEnglishQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category) && (
+               (isEnglishQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category) ||
+                  isMathQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category)) && (
                   <motion.div
                      initial={{ opacity: 0, y: 6 }}
                      animate={{ opacity: 1, y: 0 }}
@@ -651,7 +653,14 @@ export const BattleView = ({
                         }`}
                      >
                         <span className="font-black mr-1">💡</span>
-                        <span>{activeQuestion.explanation}</span>
+                        {isMathQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category) ? (
+                           <FormulaRenderer
+                              text={activeQuestion.explanation}
+                              category={matchData?.category || useLiveStore.getState().category}
+                           />
+                        ) : (
+                           <span>{activeQuestion.explanation}</span>
+                        )}
                      </div>
                   </motion.div>
                )}

@@ -9,10 +9,12 @@ import { WordUpAvatar } from "../../shared/WordUpAvatar";
 import { useApp } from "../../../context/AppContext";
 import { calculateMatchRewards } from "../../shared/xpCalculator";
 import EnglishPromptRenderer from "../../shared/EnglishPromptRenderer";
+import FormulaRenderer from "../../shared/FormulaRenderer";
 import {
    formatQuestionTypeBadge,
    getQuestionBadgeToneClass,
    isEnglishQuestion,
+   isMathQuestion,
 } from "../../shared/questionDisplay";
 import {
    buildEnglishRuleKey,
@@ -21,6 +23,13 @@ import {
    recordEnglishMatchPerformance,
    toggleSavedEnglishRule,
 } from "../../shared/englishMasteryService";
+import {
+   buildMathFormulaKey,
+   computeMathMatchDomainBreakdown,
+   loadLocalSavedMathFormulas,
+   recordMathMatchPerformance,
+   toggleSavedMathFormula,
+} from "../../shared/mathMasteryService";
 
 interface GameOverViewProps {
    matchData: any;
@@ -46,7 +55,11 @@ export const GameOverView = ({
    const [isNavigatingToTopic, setIsNavigatingToTopic] = useState(false);
    const [breakdownFilter, setBreakdownFilter] = useState<"all" | "missed">("all");
    const [savedRuleKeys, setSavedRuleKeys] = useState<Set<string>>(
-      () => new Set(loadLocalSavedRules().map((r) => r.ruleKey)),
+      () =>
+         new Set([
+            ...loadLocalSavedRules().map((r) => r.ruleKey),
+            ...loadLocalSavedMathFormulas().map((f) => f.ruleKey),
+         ]),
    );
    const questions = useLiveStore((s) => s.questions);
    const { profile: myProfile } = useApp();
@@ -60,24 +73,62 @@ export const GameOverView = ({
          Boolean(questions?.some((q) => isEnglishQuestion(q, matchData?.category))),
       [matchData?.category, questions],
    );
+   const isMathMatch = useMemo(
+      () =>
+         matchData?.category === "maths" ||
+         matchData?.category === "advanced_maths" ||
+         matchData?.category === "math_fundamentals" ||
+         Boolean(questions?.some((q) => isMathQuestion(q, matchData?.category))),
+      [matchData?.category, questions],
+   );
    const myAnswersList = useMemo(
       () => (isP1 ? matchData?.p1_answers : matchData?.p2_answers) || [],
       [isP1, matchData?.p1_answers, matchData?.p2_answers],
    );
-   const domainBreakdown = useMemo(
-      () => (isEnglishMatch ? computeMatchDomainBreakdown(questions, myAnswersList) : []),
-      [isEnglishMatch, questions, myAnswersList],
-   );
+   const domainBreakdown = useMemo(() => {
+      if (isEnglishMatch) {
+         return computeMatchDomainBreakdown(questions, myAnswersList).map((d) => ({
+            id: d.id,
+            label: d.label,
+            correct: d.correct,
+            total: d.total,
+            textClass: d.textClass,
+         }));
+      }
+      if (isMathMatch) {
+         return computeMathMatchDomainBreakdown(
+            matchData?.category || "maths",
+            questions,
+            myAnswersList,
+         ).map((d) => ({
+            id: d.id,
+            label: d.shortLabel,
+            correct: d.correct,
+            total: d.total,
+            textClass: d.textClass,
+         }));
+      }
+      return [];
+   }, [isEnglishMatch, isMathMatch, matchData?.category, questions, myAnswersList]);
 
    useEffect(() => {
-      if (!matchData || !questions || questions.length === 0 || !isEnglishMatch) return;
-      recordEnglishMatchPerformance(
-         matchData.id,
-         matchData.category,
-         questions,
-         myAnswersList,
-      );
-   }, [matchData, questions, isEnglishMatch, myAnswersList]);
+      if (!matchData || !questions || questions.length === 0) return;
+      if (isEnglishMatch) {
+         recordEnglishMatchPerformance(
+            matchData.id,
+            matchData.category,
+            questions,
+            myAnswersList,
+         );
+      } else if (isMathMatch) {
+         recordMathMatchPerformance(
+            matchData.id,
+            matchData.category,
+            questions,
+            myAnswersList,
+         );
+      }
+   }, [matchData, questions, isEnglishMatch, isMathMatch, myAnswersList]);
 
    if (!matchData) return null;
 
@@ -282,7 +333,7 @@ export const GameOverView = ({
                   <h3 className="text-xs font-black uppercase text-white/60 tracking-wider text-left">
                      Round Breakdown
                   </h3>
-                  {isEnglishMatch && (
+                  {(isEnglishMatch || isMathMatch) && (
                      <div className="flex items-center gap-1.5">
                         <button
                            type="button"
@@ -310,8 +361,8 @@ export const GameOverView = ({
                   )}
                </div>
 
-               {/* Match English Skill Strip */}
-               {isEnglishMatch && domainBreakdown.length > 0 && (
+               {/* Match Domain Skill Strip (English & Mathematics) */}
+               {(isEnglishMatch || isMathMatch) && domainBreakdown.length > 0 && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                      {domainBreakdown.map((d) => (
                         <div
@@ -342,7 +393,8 @@ export const GameOverView = ({
                      const myAns = isP1 ? p1Ans : p2Ans;
                      const oppAns = isP1 ? p2Ans : p1Ans;
                      const isEnglishQ = isEnglishQuestion(q, matchData?.category);
-                     const ruleKey = buildEnglishRuleKey(q);
+                     const isMathQ = isMathQuestion(q, matchData?.category);
+                     const ruleKey = isMathQ ? buildMathFormulaKey(q) : buildEnglishRuleKey(q);
                      const isSaved = savedRuleKeys.has(ruleKey);
 
                      return (
@@ -356,6 +408,8 @@ export const GameOverView = ({
                            <div className="text-xs font-bold text-white leading-relaxed">
                               {isEnglishQ ? (
                                  <EnglishPromptRenderer prompt={q.prompt} revealAnswer={q.answer} compact />
+                              ) : isMathQ ? (
+                                 <FormulaRenderer text={q.prompt} category={matchData?.category} />
                               ) : (
                                  <p>{q.prompt}</p>
                               )}
@@ -399,18 +453,34 @@ export const GameOverView = ({
                            )}
                            <div className="flex items-center justify-between gap-2 mt-1">
                               <p className="text-[10px] text-white/40">
-                                 Correct Answer: <span className="text-correct font-extrabold">{q.answer}</span>
+                                 Correct Answer:{" "}
+                                 <span className="text-correct font-extrabold">
+                                    {isMathQ ? (
+                                       <FormulaRenderer text={q.answer} category={matchData?.category} />
+                                    ) : (
+                                       q.answer
+                                    )}
+                                 </span>
                               </p>
-                              {isEnglishQ && q.explanation && (
+                              {(isEnglishQ || isMathQ) && q.explanation && (
                                  <button
                                     type="button"
                                     onClick={() => {
-                                       const res = toggleSavedEnglishRule(
-                                          q,
-                                          matchData?.category || "english_language",
-                                          myProfile?.id,
+                                       if (isMathQ) {
+                                          toggleSavedMathFormula(q, matchData?.category || "maths");
+                                       } else {
+                                          toggleSavedEnglishRule(
+                                             q,
+                                             matchData?.category || "english_language",
+                                             myProfile?.id,
+                                          );
+                                       }
+                                       setSavedRuleKeys(
+                                          new Set([
+                                             ...loadLocalSavedRules().map((r) => r.ruleKey),
+                                             ...loadLocalSavedMathFormulas().map((f) => f.ruleKey),
+                                          ]),
                                        );
-                                       setSavedRuleKeys(new Set(res.rules.map((r) => r.ruleKey)));
                                     }}
                                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider border transition-colors cursor-pointer ${
                                        isSaved
@@ -419,27 +489,54 @@ export const GameOverView = ({
                                     }`}
                                  >
                                     <Bookmark size={10} className={isSaved ? "fill-amber-300" : ""} />
-                                    <span>{isSaved ? "Saved" : "Save Rule"}</span>
+                                    <span>{isSaved ? "Saved" : isMathQ ? "Save Formula" : "Save Rule"}</span>
                                  </button>
                               )}
                            </div>
                            {q.explanation && (
                               <p className="text-[10px] text-white/80 bg-white/5 px-2 py-1 rounded italic mt-1 leading-relaxed">
-                                 💡 {q.explanation}
+                                 💡{" "}
+                                 {isMathQ ? (
+                                    <FormulaRenderer text={q.explanation} category={matchData?.category} />
+                                 ) : (
+                                    q.explanation
+                                 )}
                               </p>
                            )}
                            <div className="grid grid-cols-2 gap-2 text-[10px] pt-1">
                               <div className="bg-white/5 p-2 rounded-lg space-y-0.5 border border-white/5">
                                  <p className="font-black text-white/40 uppercase">You</p>
                                  <p className="font-bold text-white truncate">
-                                    Played: <span className={myAns?.correct ? "text-correct" : "text-red-400"}>{myAns?.choice || "No Answer"}</span>
+                                    Played:{" "}
+                                    <span className={myAns?.correct ? "text-correct" : "text-red-400"}>
+                                       {myAns?.choice ? (
+                                          isMathQ ? (
+                                             <FormulaRenderer text={myAns.choice} category={matchData?.category} />
+                                          ) : (
+                                             myAns.choice
+                                          )
+                                       ) : (
+                                          "No Answer"
+                                       )}
+                                    </span>
                                  </p>
                                  <p className="text-white/60 font-black">+{myAns?.points || 0} pts ({myAns?.time_taken || 0}s)</p>
                               </div>
                               <div className="bg-white/5 p-2 rounded-lg space-y-0.5 border border-white/5">
                                  <p className="font-black text-white/40 uppercase">{opponentName}</p>
                                  <p className="font-bold text-white truncate">
-                                    Played: <span className={oppAns?.correct ? "text-correct" : "text-red-400"}>{oppAns?.choice || "No Answer"}</span>
+                                    Played:{" "}
+                                    <span className={oppAns?.correct ? "text-correct" : "text-red-400"}>
+                                       {oppAns?.choice ? (
+                                          isMathQ ? (
+                                             <FormulaRenderer text={oppAns.choice} category={matchData?.category} />
+                                          ) : (
+                                             oppAns.choice
+                                          )
+                                       ) : (
+                                          "No Answer"
+                                       )}
+                                    </span>
                                  </p>
                                  <p className="text-white/60 font-black">+{oppAns?.points || 0} pts ({oppAns?.time_taken || 0}s)</p>
                               </div>

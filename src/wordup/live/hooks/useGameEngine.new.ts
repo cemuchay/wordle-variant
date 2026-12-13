@@ -1250,11 +1250,16 @@ export function useGameEngine(props: EngineProps) {
                         const { getWeakEnglishArchetypes } = await import(
                             "../../shared/englishMasteryService"
                         );
+                        const { getWeakMathArchetypes } = await import(
+                            "../../shared/mathMasteryService"
+                        );
                         const { userId, excludeQuestionIds, excludeEntityIds, excludePrompts, excludeConceptKeys } = await getQuestionRequestContext(category);
                         const weakArchetypes =
                             category === "english_language" || category === "english_fundamentals"
                                 ? getWeakEnglishArchetypes()
-                                : [];
+                                : category === "maths" || category === "advanced_maths" || category === "math_fundamentals"
+                                  ? getWeakMathArchetypes(category)
+                                  : [];
                         const { data: edgeData } = await supabase.functions.invoke(
                             "generate-match-questions",
                             {
