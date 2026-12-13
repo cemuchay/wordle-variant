@@ -217,6 +217,34 @@ export const generateWordUpQuestions = async (
       });
    }
 
+   if (category === "mythology") {
+      const [{ generateMythologyMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/mythology/engine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateMythologyMatch(seed, count, {
+         category: "mythology",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
+   if (category === "anatomy") {
+      const [{ generateAnatomyMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/anatomy/engine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateAnatomyMatch(seed, count, {
+         category: "anatomy",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
    const specificTypes: WordUpQuestion["type"][] = [
       "real_fake",
       "length",

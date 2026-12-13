@@ -348,6 +348,20 @@ export const CATEGORY_STYLE_MAP: Record<
       border: "border-sky-500/50 text-sky-400",
       svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
    },
+   mythology: {
+      emoji: "⚡",
+      gradient: "from-amber-950/40 via-yellow-900/20 to-slate-950/40",
+      glow: "shadow-[0_0_20px_rgba(245,158,11,0.20)]",
+      border: "border-amber-500/50 text-amber-400",
+      svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z"/></svg>`,
+   },
+   anatomy: {
+      emoji: "🫀",
+      gradient: "from-rose-950/40 via-red-900/20 to-slate-950/40",
+      glow: "shadow-[0_0_20px_rgba(244,63,94,0.20)]",
+      border: "border-rose-500/50 text-rose-400",
+      svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`,
+   },
    bible: {
       emoji: "📖",
       gradient: "from-amber-950/40 via-amber-900/20 to-slate-950/40",

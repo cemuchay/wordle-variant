@@ -51,16 +51,20 @@ describe("otdbCore — Open Trivia DB normalization & shuffling", () => {
       expect(url).toContain("encode=url3986");
    });
 
-   it("classifies Science & Nature prompts into chemistry, biology, and physics", () => {
-      expect(classifyScience("What is the atomic number of Carbon element?")).toBe("chemistry");
+   it("classifies Science & Nature prompts into biology while routing Chemistry/Physics out of OpenTDB", () => {
       expect(classifyScience("Which organelle in a cell contains DNA?")).toBe("biology");
-      expect(classifyScience("What is the speed of light in a vacuum?")).toBe("physics");
+      // Chemistry & Physics use dedicated procedural QuizUp engines and are excluded from OTDB curation
+      expect(classifyScience("What is the atomic number of Carbon element?")).toBe("general_knowledge");
+      expect(classifyScience("What is the speed of light in a vacuum?")).toBe("general_knowledge");
    });
 
-   it("maps WordUp topic slugs to OpenTDB categories", () => {
-      expect(otdbCategoryForTopic("computers")?.id).toBe(18);
-      expect(otdbCategoryForTopic("physics")?.id).toBe(17);
-      expect(otdbCategoryForTopic("chemistry")?.id).toBe(17);
+   it("maps OpenTDB-backed WordUp topic slugs and excludes dedicated QuizUp engines", () => {
+      expect(otdbCategoryForTopic("geography")?.id).toBe(22);
+      expect(otdbCategoryForTopic("history")?.id).toBe(23);
+      expect(otdbCategoryForTopic("biology")?.id).toBe(17);
+      expect(otdbCategoryForTopic("computers")).toBeNull();
+      expect(otdbCategoryForTopic("physics")).toBeNull();
+      expect(otdbCategoryForTopic("chemistry")).toBeNull();
       expect(otdbCategoryForTopic("unknown_topic")).toBeNull();
       expect(OTDB_CATEGORIES.length).toBeGreaterThanOrEqual(10);
    });
@@ -72,14 +76,14 @@ describe("otdbCore — Open Trivia DB normalization & shuffling", () => {
    });
 
    it("distributes the correct answer uniformly across all 4 choice slots via Fisher-Yates", () => {
-      const cat = otdbCategoryForTopic("computers")!;
+      const cat = otdbCategoryForTopic("history")!;
       const raw = {
-         question: encodeURIComponent("What does HTTP stand for?"),
-         correct_answer: encodeURIComponent("HyperText Transfer Protocol"),
+         question: encodeURIComponent("In which year did the Berlin Wall fall?"),
+         correct_answer: encodeURIComponent("1989"),
          incorrect_answers: [
-            encodeURIComponent("High Transmission Text Process"),
-            encodeURIComponent("Hyperlink Transport Terminal Protocol"),
-            encodeURIComponent("Host Transfer Text Protocol"),
+            encodeURIComponent("1985"),
+            encodeURIComponent("1991"),
+            encodeURIComponent("1979"),
          ],
          difficulty: "easy",
       };

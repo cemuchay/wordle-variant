@@ -418,7 +418,8 @@ export function isFormulaQuestion(
    return (
       isMathQuestion(question, category) ||
       isChemistryQuestion(question, category) ||
-      isPhysicsQuestion(question, category)
+      isPhysicsQuestion(question, category) ||
+      isAnatomyQuestion(question, category)
    );
 }
 
@@ -446,7 +447,7 @@ export function supportsPostRoundInsight(
  * Determines whether answer choices should preserve natural letter casing
  * rather than being forced to CSS `uppercase`.
  * Essential for English, Maths, Chemistry (Co vs CO, pH, mL), Physics (mV vs MV, Hz),
- * and Computer Science (O(n log n), NaN, 0xFF, git rebase).
+ * Computer Science (O(n log n), NaN, 0xFF, git rebase), and Anatomy (IgG, pH, mL/min, O−, AB+).
  */
 export function shouldPreserveChoiceCase(
    question?: { type?: string; preserveCase?: boolean } | null,
@@ -458,6 +459,7 @@ export function shouldPreserveChoiceCase(
       isMathQuestion(question, category) ||
       isChemistryQuestion(question, category) ||
       isPhysicsQuestion(question, category) ||
-      isComputerScienceQuestion(question, category)
+      isComputerScienceQuestion(question, category) ||
+      isAnatomyQuestion(question, category)
    );
 }

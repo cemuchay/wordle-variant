@@ -19,6 +19,8 @@ import { generatePhysicsQuestion } from "./physics.ts";
 import { generateChemistryQuestion } from "./chemistry.ts";
 import { generateLogosQuestion } from "./logos.ts";
 import { generateComputerScienceQuestion } from "./computers.ts";
+import { generateMythologyQuestion } from "./mythology.ts";
+import { generateAnatomyQuestion } from "./anatomy.ts";
 import { getRandomMatchingTemplate, FAKE_BIBLE_BOOKS } from "./templates.ts";
 import {
    buildLowPoolFallbackQuestion,
@@ -1260,6 +1262,8 @@ serve(async (req) => {
         const isPhysicsCategoryTop = category === "physics";
         const isLogosCategory = category === "logos";
         const isComputersCategory = category === "computers";
+        const isMythologyCategory = category === "mythology";
+        const isAnatomyCategory = category === "anatomy";
         const isDedicatedProceduralCategory =
            category === "english_language" ||
            category === "english_fundamentals" ||
@@ -1267,7 +1271,9 @@ serve(async (req) => {
            isChemistryCategory ||
            isPhysicsCategoryTop ||
            isLogosCategory ||
-           isComputersCategory;
+           isComputersCategory ||
+           isMythologyCategory ||
+           isAnatomyCategory;
         const skipUnusedEntityFetch =
            isDedicatedProceduralCategory && config.proceduralWeight >= 1.0;
 
@@ -1528,9 +1534,7 @@ serve(async (req) => {
                     .flatMap((b) => seededShuffle(bands.get(b)!, orderRng));
               };
 
-              const isEnglishCat =
-                 category === "english_language" || category === "english_fundamentals";
-              const isTierGatedProceduralCat = isEnglishCat || isMathCategory;
+              const isTierGatedProceduralCat = isDedicatedProceduralCategory;
               const eligibleEnriched = isTierGatedProceduralCat
                  ? enriched.filter((q: any) => {
                       if (q.difficultyProximity > 1) return false;
@@ -1862,7 +1866,14 @@ serve(async (req) => {
                      );
                   }
                   hqChosen = null;
-               } else if (isPhysicsCategoryTop || isChemistryCategory || isLogosCategory || isComputersCategory) {
+               } else if (
+                  isPhysicsCategoryTop ||
+                  isChemistryCategory ||
+                  isLogosCategory ||
+                  isComputersCategory ||
+                  isMythologyCategory ||
+                  isAnatomyCategory
+               ) {
                   const combinedExcludePrompts = new Set<string>([
                      ...clientExcludePromptSet,
                      ...generatedPrompts,
@@ -1912,15 +1923,35 @@ serve(async (req) => {
                               config.proceduralWeight,
                               directorContext,
                            )
-                         : generatePhysicsQuestion(
-                              roundSeed,
-                              chosenEntity,
-                              entityList,
-                              roundRng,
-                              variant,
-                              config.proceduralWeight,
-                              directorContext,
-                           );
+                         : isMythologyCategory
+                           ? generateMythologyQuestion(
+                                roundSeed,
+                                chosenEntity,
+                                entityList,
+                                roundRng,
+                                variant,
+                                config.proceduralWeight,
+                                directorContext,
+                             )
+                           : isAnatomyCategory
+                             ? generateAnatomyQuestion(
+                                  roundSeed,
+                                  chosenEntity,
+                                  entityList,
+                                  roundRng,
+                                  variant,
+                                  config.proceduralWeight,
+                                  directorContext,
+                               )
+                             : generatePhysicsQuestion(
+                                  roundSeed,
+                                  chosenEntity,
+                                  entityList,
+                                  roundRng,
+                                  variant,
+                                  config.proceduralWeight,
+                                  directorContext,
+                               );
                   if (q) {
                      if (chosenEntity?.id) {
                         usedIds.delete(chosenEntity.id);

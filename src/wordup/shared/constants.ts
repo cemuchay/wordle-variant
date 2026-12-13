@@ -116,6 +116,16 @@ export const CATEGORIES = [
       name: "Computer Science",
       desc: "Trace live code snippets, ace Big-O complexity, binary/hex, bitwise logic, HTTP, SQL, security, Git, regex, OS internals, and CS theory under a 10-second clock.",
    },
+   {
+      id: "mythology",
+      name: "World Mythology",
+      desc: "Explore global pantheons across 12 disciplines — Greek & Roman gods, Norse realms, Egyptian deities, Yoruba & African folklore, Hindu, Shinto, Aztec, Celtic myths, monsters, and relics.",
+   },
+   {
+      id: "anatomy",
+      name: "Human Body & Anatomy",
+      desc: "Master the human body across 12 clinical disciplines — bones, muscles, anatomical planes, heart & circulation, lungs, brain, hormones, ABO blood rules, senses, medical roots, and reflexes.",
+   },
 ];
 
 export const GRACE_DECAY = 2;
