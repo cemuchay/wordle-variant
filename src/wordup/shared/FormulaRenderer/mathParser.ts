@@ -134,8 +134,9 @@ const ENGLISH_PROSE_BETWEEN_DOLLARS_RE =
 export function isInlineMath(str: string): boolean {
    const trimmed = str.trim();
    if (!trimmed) return false;
-   // Explicit LaTeX command (e.g. \frac, \lim, \to, \sin, \det, \sqrt, \pi) is unambiguously math
-   if (/\\[a-zA-Z]+/.test(trimmed)) {
+   // Explicit LaTeX command (e.g. \frac, \lim, \to, \sin, \det, \sqrt, \pi)
+   // or escaped LaTeX symbol (e.g. \%, \{, \}, \|, \,) is unambiguously math
+   if (/\\(?:[a-zA-Z]+|[%{}|,:;])/.test(trimmed)) {
       return true;
    }
    // Reject English prose caught between two dollar prices (e.g. "$50 and saves $10")
@@ -150,8 +151,8 @@ export function isInlineMath(str: string): boolean {
    if (/^[a-zA-Zπθ∞]$/.test(trimmed)) {
       return true;
    }
-   // Signed/plain number inside explicit $...$ (e.g. $-5$, $0$, $12$)
-   if (/^[+-−]?\d+(?:\.\d+)?$/.test(trimmed)) {
+   // Signed/plain number (or percentage) inside explicit $...$ (e.g. $-5$, $0$, $12$, $30\%$, $10%$)
+   if (/^[+-−]?\d+(?:\.\d+)?(?:\\?%)?$/.test(trimmed)) {
       return true;
    }
    // Contains any math operator, superscript/subscript, or grouping

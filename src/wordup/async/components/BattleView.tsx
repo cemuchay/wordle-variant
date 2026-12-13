@@ -5,6 +5,7 @@ import type { TargetAndTransition, Transition } from "framer-motion";
 import { BOT_PROFILES, type WordUpQuestion } from "../../../utils/wordupQuestionGenerator";
 import { getCachedFlagUrl } from "../../../utils/wordupQuestionPostProcessor";
 import { type ProfileStats } from "../../shared/types";
+import { InlineCodeText } from "../../shared/CodePromptRenderer";
 import FormulaRenderer from "../../shared/FormulaRenderer";
 import QuestionMediaTile from "../../shared/QuestionMediaTile";
 import QuestionPromptContent from "../../shared/QuestionPromptContent";
@@ -14,6 +15,7 @@ import { CATEGORIES } from "../../shared/constants";
 import {
    formatQuestionTypeBadge,
    getQuestionBadgeToneClass,
+   isComputerScienceQuestion,
    isFormulaQuestion,
    shouldPreserveChoiceCase,
    supportsPostRoundInsight,
@@ -529,7 +531,17 @@ export const BattleView = ({
                            className={btnClass}
                         >
                            <span className="text-center">
-                              <FormulaRenderer text={choice} category={matchData?.category || useAsyncStore.getState().category} />
+                              {isComputerScienceQuestion(
+                                 activeQuestion,
+                                 matchData?.category || useAsyncStore.getState().category,
+                              ) ? (
+                                 <InlineCodeText
+                                    text={choice}
+                                    tone={selectedAnswer === null ? "light" : "dark"}
+                                 />
+                              ) : (
+                                 <FormulaRenderer text={choice} category={matchData?.category || useAsyncStore.getState().category} />
+                              )}
                            </span>
 
                            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex gap-1 items-center z-10">
@@ -569,7 +581,12 @@ export const BattleView = ({
                         }`}
                      >
                         <span className="font-black mr-1">💡</span>
-                        {isFormulaQuestion(
+                        {isComputerScienceQuestion(
+                           activeQuestion,
+                           matchData?.category || useAsyncStore.getState().category,
+                        ) ? (
+                           <InlineCodeText text={activeQuestion.explanation} compact />
+                        ) : isFormulaQuestion(
                            activeQuestion,
                            matchData?.category || useAsyncStore.getState().category,
                         ) ? (

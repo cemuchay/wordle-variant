@@ -95,6 +95,31 @@ describe("FormulaRenderer, Math UI, Mastery Service & SQL Migration Audit", () =
       expect(calcHtml).toContain('data-math-node="int"');
       expect(calcHtml).toContain('data-math-node="sqrt"');
 
+      // LaTeX escaped percentages ($10\%$, $30\%$, $125\%$) must render cleanly without raw $ or \%
+      expect(isInlineMath("10\\%")).toBe(true);
+      expect(isInlineMath("30\\%")).toBe(true);
+      expect(isInlineMath("125\\%")).toBe(true);
+
+      const pctPromptHtml = renderToStaticMarkup(
+         React.createElement(FormulaRenderer, {
+            text: "An item priced at $140$ is discounted by $30\\%$. What is the sale price?",
+            category: "maths",
+         }),
+      );
+      expect(pctPromptHtml.replace(/<[^>]+>/g, "")).toBe(
+         "An item priced at 140 is discounted by 30%. What is the sale price?",
+      );
+      expect(pctPromptHtml).not.toContain("$30");
+      expect(pctPromptHtml).not.toContain("\\%");
+
+      const pctOfHtml = renderToStaticMarkup(
+         React.createElement(FormulaRenderer, {
+            text: "What is $10\\%$ of $200$?",
+            category: "maths",
+         }),
+      );
+      expect(pctOfHtml.replace(/<[^>]+>/g, "")).toBe("What is 10% of 200?");
+
       // Plain currency must NOT trigger inline math parsing
       const priceHtml = renderToStaticMarkup(
          React.createElement(FormulaRenderer, {

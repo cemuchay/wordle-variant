@@ -1,4 +1,5 @@
 import React from "react";
+import FormulaRenderer from "./FormulaRenderer";
 
 interface CodePromptRendererProps {
    prompt: string;
@@ -109,16 +110,31 @@ function renderHighlightedCodeLine(line: string, keyPrefix: string): React.React
    return out.length > 0 ? out : line;
 }
 
-function renderProseWithInlineCode(text: string, keyPrefix: string, compact?: boolean): React.ReactNode {
+function renderProseWithInlineCode(
+   text: string,
+   keyPrefix: string,
+   compact?: boolean,
+   tone: "dark" | "light" = "dark",
+): React.ReactNode {
    const parts = text.split(/(`[^`\n]+`)/g);
+   const chipToneClass =
+      tone === "light"
+         ? "text-slate-900 bg-slate-200/80 border-slate-300"
+         : "text-sky-200 bg-sky-500/15 border-sky-400/30";
+
    return parts.map((part, idx) => {
       if (!part) return null;
       if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+         const prevPart = idx > 0 ? parts[idx - 1] : "";
+         const nextPart = idx + 1 < parts.length ? parts[idx + 1] : "";
+         const snugLeft = prevPart === "" || /[([{"'\s]$/.test(prevPart);
+         const snugRight = nextPart === "" || /^[?.,:;!)}\]"']/.test(nextPart);
+         const marginClass = `${snugLeft ? "ml-0" : "ml-0.5"} ${snugRight ? "mr-0" : "mr-0.5"}`;
          return (
             <code
                key={`${keyPrefix}-ic-${idx}`}
                data-testid="inline-code-chip"
-               className={`font-mono font-bold text-sky-200 bg-sky-500/15 border border-sky-400/30 rounded-md px-1.5 py-0.5 mx-0.5 ${
+               className={`font-mono font-bold ${chipToneClass} border rounded-md px-1.5 py-0.5 ${marginClass} ${
                   compact ? "text-[0.88em]" : "text-[0.82em]"
                }`}
             >
@@ -126,9 +142,42 @@ function renderProseWithInlineCode(text: string, keyPrefix: string, compact?: bo
             </code>
          );
       }
+      if (part.includes("$")) {
+         return (
+            <FormulaRenderer
+               key={`${keyPrefix}-fm-${idx}`}
+               text={part}
+            />
+         );
+      }
       return <React.Fragment key={`${keyPrefix}-tx-${idx}`}>{part}</React.Fragment>;
    });
 }
+
+export interface InlineCodeTextProps {
+   text: string;
+   tone?: "dark" | "light";
+   compact?: boolean;
+   className?: string;
+}
+
+/**
+ * Renders inline `` `code` `` chips and inline `$math$` formulas inside CS choices,
+ * explanations, and review rows.
+ */
+export const InlineCodeText: React.FC<InlineCodeTextProps> = ({
+   text,
+   tone = "dark",
+   compact = false,
+   className = "",
+}) => {
+   if (!text) return null;
+   return (
+      <span className={`inline ${className}`}>
+         {renderProseWithInlineCode(text, "cs-inline", compact, tone)}
+      </span>
+   );
+};
 
 /**
  * Pure-React micro-code prompt renderer for Computer Science questions.

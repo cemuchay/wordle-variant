@@ -7,12 +7,14 @@ import { BOT_PROFILES } from "../../../utils/wordupQuestionGenerator";
 import { WordUpAvatar } from "../../shared/WordUpAvatar";
 import { useApp } from "../../../context/AppContext";
 import { calculateMatchRewards } from "../../shared/xpCalculator";
+import { InlineCodeText } from "../../shared/CodePromptRenderer";
 import FormulaRenderer from "../../shared/FormulaRenderer";
 import QuestionMediaTile from "../../shared/QuestionMediaTile";
 import QuestionPromptContent from "../../shared/QuestionPromptContent";
 import {
    formatQuestionTypeBadge,
    getQuestionBadgeToneClass,
+   isComputerScienceQuestion,
    isEnglishQuestion,
    isFormulaQuestion,
    isMathQuestion,
@@ -501,7 +503,9 @@ export const GameOverView = ({
                               <p className="text-[10px] text-white/40">
                                  Correct Answer:{" "}
                                  <span className="text-correct font-extrabold">
-                                    {isFormulaQ ? (
+                                    {isComputerScienceQuestion(q, matchData?.category) ? (
+                                       <InlineCodeText text={q.answer} compact />
+                                    ) : isFormulaQ ? (
                                        <FormulaRenderer text={q.answer} category={matchData?.category} />
                                     ) : (
                                        q.answer
@@ -553,7 +557,9 @@ export const GameOverView = ({
                            {q.explanation && (
                               <p className="text-[10px] text-white/80 bg-white/5 px-2 py-1 rounded italic mt-1 leading-relaxed">
                                  💡{" "}
-                                 {isFormulaQ ? (
+                                 {isComputerScienceQuestion(q, matchData?.category) ? (
+                                    <InlineCodeText text={q.explanation} compact />
+                                 ) : isFormulaQ ? (
                                     <FormulaRenderer text={q.explanation} category={matchData?.category} />
                                  ) : (
                                     q.explanation

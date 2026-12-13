@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { InlineCodeText } from "../wordup/shared/CodePromptRenderer";
 import {
    COMPUTER_SCIENCE_ARCHETYPE_SPECS,
    generateComputerScienceMatch,
@@ -78,5 +81,28 @@ describe("Wave 3: Computer Science 12-Archetype Procedural Engine", () => {
       }
       expect(prompts).toHaveLength(50);
       expect(new Set(prompts).size).toBe(50);
+   });
+
+   it("renders inline code chips and math formulas inside CS choices and explanations", () => {
+      const choiceHtml = renderToStaticMarkup(
+         React.createElement(InlineCodeText, {
+            text: "`+` requires 1 or more repetitions; `*` allows 0 or more",
+            tone: "light",
+         }),
+      );
+      expect(choiceHtml).toContain('data-testid="inline-code-chip"');
+      expect(choiceHtml).not.toContain("`+`");
+      expect(choiceHtml).not.toContain("`*`");
+
+      const explHtml = renderToStaticMarkup(
+         React.createElement(InlineCodeText, {
+            text: "Shifting left by 3 multiplies by $2^{3} = 8$ using `<<`.",
+            compact: true,
+         }),
+      );
+      expect(explHtml).toContain('data-testid="inline-code-chip"');
+      expect(explHtml).toContain('data-testid="formula-inline"');
+      expect(explHtml).toContain("<sup");
+      expect(explHtml).not.toContain("`<<`");
    });
 });

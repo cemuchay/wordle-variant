@@ -16,6 +16,7 @@ import {
    LOGO_ARCHETYPE_SPECS,
 } from "../../supabase/functions/generate-match-questions/logos/engine.ts";
 import LogoMark from "../wordup/shared/LogoMark";
+import { postProcessQuestions } from "../utils/wordupQuestionPostProcessor";
 import { QUESTION_DURATION } from "../constants/wordup";
 import { CATEGORIES } from "../wordup/shared/constants";
 import { CATEGORY_STYLE_MAP } from "../wordup/shared/categorySelectConstants";
@@ -108,6 +109,30 @@ describe("Wave 2: Logos Visual SVG Engine & Anti-Cheat Brand Catalog", () => {
       );
       expect(tintHtml).toContain('data-logo-mode="tint"');
       expect(tintHtml).toContain("#E11D48");
+   });
+
+   it("preserves and index-aligns imageUrls through postProcessQuestions for 2x2 logo grids", () => {
+      const match = generateLogoMatch("postprocess-grid-seed", 21, {
+         category: "logos",
+         targetDifficulty: 3,
+      });
+      const gridQuestions = match.filter(
+         (q) => q.type === "logo_reverse_grid" || q.type === "logo_color_trap",
+      );
+      expect(gridQuestions.length).toBeGreaterThan(0);
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const processed = postProcessQuestions(match as any[], "logos");
+      for (let i = 0; i < match.length; i++) {
+         const orig = match[i];
+         const out = processed[i];
+         if (orig.imageUrls && orig.imageUrls.length > 0) {
+            expect(out.imageUrls).toEqual(orig.imageUrls);
+            expect(out.imageUrls).toHaveLength(4);
+         } else {
+            expect(out.imageUrls).toBeUndefined();
+         }
+      }
    });
 
    it("verifies 157 Logos SQL migration mirror parity and 100% unique showcase prompts (40 rows)", () => {

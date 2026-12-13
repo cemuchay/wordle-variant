@@ -198,26 +198,46 @@ export async function preloadMatchImages(
     };
 
     const rawChoices = Array.isArray(q.choices) ? q.choices.map(decodeEntities) : [];
+    const rawImageUrls =
+       Array.isArray(q.imageUrls) && q.imageUrls.length > 0
+          ? q.imageUrls.map((u) => resolveWiki(u) ?? "")
+          : null;
     const decodedAnswer = decodeEntities(q.answer);
-    const uniqueChoices: string[] = [];
-    for (const c of rawChoices) {
-       if (c && !uniqueChoices.includes(c)) {
-          uniqueChoices.push(c);
+    const uniqueEntries: Array<{ choice: string; imageUrl?: string }> = [];
+    const seenChoices = new Set<string>();
+    for (let i = 0; i < rawChoices.length; i++) {
+       const c = rawChoices[i];
+       if (c && !seenChoices.has(c)) {
+          seenChoices.add(c);
+          uniqueEntries.push({
+             choice: c,
+             imageUrl: rawImageUrls ? rawImageUrls[i] : undefined,
+          });
        }
     }
+    const uniqueChoices = uniqueEntries.map((e) => e.choice);
     const isTwoChoice =
        uniqueChoices.length === 2 ||
        (uniqueChoices.includes("True") && uniqueChoices.includes("False")) ||
        (uniqueChoices.includes("Real") && uniqueChoices.includes("Fake"));
-    let finalChoices = uniqueChoices;
-    if (!isTwoChoice && uniqueChoices.length > 4) {
+    let finalEntries = uniqueEntries;
+    if (!isTwoChoice && uniqueEntries.length > 4) {
        if (uniqueChoices.includes(decodedAnswer)) {
-          const keep = uniqueChoices.filter((c) => c !== decodedAnswer).slice(0, 3);
-          finalChoices = uniqueChoices.filter((c) => c === decodedAnswer || keep.includes(c)).slice(0, 4);
+          const keepChoices = new Set(
+             uniqueChoices.filter((c) => c !== decodedAnswer).slice(0, 3),
+          );
+          finalEntries = uniqueEntries
+             .filter((e) => e.choice === decodedAnswer || keepChoices.has(e.choice))
+             .slice(0, 4);
        } else {
-          finalChoices = uniqueChoices.slice(0, 4);
+          finalEntries = uniqueEntries.slice(0, 4);
        }
     }
+    const finalChoices = finalEntries.map((e) => e.choice);
+    const finalImageUrls =
+       rawImageUrls && finalEntries.every((e) => Boolean(e.imageUrl))
+          ? finalEntries.map((e) => e.imageUrl as string)
+          : undefined;
 
     return {
        ...q,
@@ -227,7 +247,7 @@ export async function preloadMatchImages(
        choices: finalChoices,
        explanation: q.explanation ? decodeEntities(q.explanation) : undefined,
        imageUrl: q.imageUrl ? resolveWiki(q.imageUrl) : undefined,
-       imageUrls: undefined,
+       imageUrls: finalImageUrls,
     };
  }
  
