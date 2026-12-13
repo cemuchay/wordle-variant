@@ -152,10 +152,28 @@ export const WordUpContainer = ({
             const seed = `${rawMatchId}-${cat}`;
             try {
                const { getQuestionRequestContext, recordPlayedQuestions } = await import("./shared/questionHistoryService");
-               const { userId, excludeQuestionIds, excludeEntityIds } = await getQuestionRequestContext(cat);
+               const { getWeakEnglishArchetypes } = await import("./shared/englishMasteryService");
+               const { userId, excludeQuestionIds, excludeEntityIds, excludePrompts, excludeConceptKeys } = await getQuestionRequestContext(cat);
+               const weakArchetypes =
+                  config.mode === "live_bot" && (cat === "english_language" || cat === "english_fundamentals")
+                     ? getWeakEnglishArchetypes()
+                     : [];
                const { data: edgeData } = await supabase.functions.invoke(
                   "generate-match-questions",
-                  { body: { matchId: rawMatchId, category: cat, seed, count: totalRounds, userId, excludeQuestionIds, excludeEntityIds } }
+                  {
+                     body: {
+                        matchId: rawMatchId,
+                        category: cat,
+                        seed,
+                        count: totalRounds,
+                        userId,
+                        excludeQuestionIds,
+                        excludeEntityIds,
+                        excludePrompts,
+                        excludeConceptKeys,
+                        ...(weakArchetypes.length > 0 ? { weakArchetypes } : {}),
+                     },
+                  }
                );
                if (edgeData?.encryptedQuestions && edgeData?.encryptionKey) {
                   secretKey = edgeData.encryptionKey;
@@ -168,6 +186,7 @@ export const WordUpContainer = ({
                      cat,
                      rawQuestions,
                      Array.isArray(edgeData?.chosenEntityIds) ? edgeData.chosenEntityIds : [],
+                     Array.isArray(edgeData?.chosenConceptKeys) ? edgeData.chosenConceptKeys : [],
                   );
                }
             } catch (err) {

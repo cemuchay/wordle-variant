@@ -1,20 +1,27 @@
 import { supabase } from "../../lib/supabaseClient";
 import {
+   addRecentConceptKeys,
    addRecentEntityIds,
    addRecentPrompts,
    addRecentQuestionIds,
+   extractConceptKeys,
    extractEntityIds,
    extractPromptKeys,
    extractQuestionIds,
+   getRecentConceptKeys,
    getRecentEntityIds,
+   getRecentPrompts,
    getRecentQuestionIds,
    isQuestionUuid,
+   normalizeConceptKey,
 } from "./recentQuestions";
 
 export interface QuestionRequestContext {
    userId?: string;
    excludeQuestionIds: string[];
    excludeEntityIds: string[];
+   excludePrompts: string[];
+   excludeConceptKeys: string[];
 }
 
 async function getSessionUserId(): Promise<string | undefined> {
@@ -32,6 +39,7 @@ export async function getQuestionRequestContext(
    category: string,
    extraExcludeIds: string[] = [],
    extraExcludeEntityIds: string[] = [],
+   extraExcludeConceptKeys: string[] = [],
 ): Promise<QuestionRequestContext> {
    const userId = await getSessionUserId();
    const excludeQuestionIds = Array.from(
@@ -40,7 +48,16 @@ export async function getQuestionRequestContext(
    const excludeEntityIds = Array.from(
       new Set([...getRecentEntityIds(category), ...extraExcludeEntityIds.filter(isQuestionUuid)]),
    );
-   return { userId, excludeQuestionIds, excludeEntityIds };
+   const excludePrompts = getRecentPrompts(category);
+   const excludeConceptKeys = Array.from(
+      new Set([
+         ...getRecentConceptKeys(category),
+         ...extraExcludeConceptKeys
+            .map(normalizeConceptKey)
+            .filter((k): k is string => k !== null),
+      ]),
+   );
+   return { userId, excludeQuestionIds, excludeEntityIds, excludePrompts, excludeConceptKeys };
 }
 
 /**
@@ -49,8 +66,9 @@ export async function getQuestionRequestContext(
  */
 export function recordPlayedQuestions(
    category: string,
-   questions: Array<{ id?: unknown; entityId?: unknown; prompt?: unknown }> | null | undefined,
+   questions: Array<{ id?: unknown; entityId?: unknown; prompt?: unknown; conceptKey?: unknown }> | null | undefined,
    extraEntityIds: unknown[] = [],
+   extraConceptKeys: unknown[] = [],
 ): void {
    const ids = extractQuestionIds(questions);
    const entityIds = [
@@ -58,6 +76,12 @@ export function recordPlayedQuestions(
       ...extraEntityIds.filter(isQuestionUuid),
    ];
    const prompts = extractPromptKeys(questions);
+   const conceptKeys = [
+      ...extractConceptKeys(questions),
+      ...extraConceptKeys
+         .map(normalizeConceptKey)
+         .filter((k): k is string => k !== null),
+   ];
 
    if (ids.length > 0) {
       addRecentQuestionIds(category, ids);
@@ -67,6 +91,9 @@ export function recordPlayedQuestions(
    }
    if (prompts.length > 0) {
       addRecentPrompts(category, prompts);
+   }
+   if (conceptKeys.length > 0) {
+      addRecentConceptKeys(category, conceptKeys);
    }
 
    if (ids.length === 0) return;

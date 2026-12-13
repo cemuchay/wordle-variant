@@ -6,6 +6,7 @@ import { useConfirmation } from "../../../hooks/useConfirmation";
 import { BOT_PROFILES, type WordUpQuestion } from "../../../utils/wordupQuestionGenerator";
 import { getCachedFlagUrl } from "../../../utils/wordupQuestionPostProcessor";
 import FormulaRenderer from "../../shared/FormulaRenderer";
+import EnglishPromptRenderer from "../../shared/EnglishPromptRenderer";
 import { PreloadedImage } from "../../shared/PreloadedImage";
 import { type ProfileStats } from "../../shared/types";
 
@@ -17,6 +18,12 @@ import { GameStatusToast } from "../../shared/GameStatusToast";
 import { ScoreBar } from "../../shared/ScoreBar";
 import { SignalBar } from "../../shared/SignalBar";
 import { CATEGORIES } from "../../shared/constants";
+import {
+   formatQuestionTypeBadge,
+   getQuestionBadgeToneClass,
+   isEnglishQuestion,
+   shouldPreserveChoiceCase,
+} from "../../shared/questionDisplay";
 import { getQuestionDuration } from "../hooks/useGameEngine.core";
 import { useLiveStore } from "../store/useLiveStore";
 
@@ -400,12 +407,19 @@ export const BattleView = ({
                      )}
                   </span>
                </div>
-               <p className="text-[12px] sm:text-[12px] font-black uppercase text-correct tracking-widest flex items-center justify-center gap-1">
-                  {currentIdx === WORDUP_GAME.TOTAL_ROUNDS - 1 && <span className="text-[#E85151] animate-pulse font-black">⚡ DOUBLE POINTS -</span>}
-                  {(activeQuestion.type || "definition").replace("_", " ")}
+               <p className={`text-[12px] sm:text-[12px] font-black uppercase tracking-widest flex items-center justify-center gap-1 ${getQuestionBadgeToneClass(activeQuestion.type)}`}>
+                  {(currentIdx + 1) % WORDUP_GAME.TOTAL_ROUNDS === 0 && <span className="text-[#E85151] animate-pulse font-black">⚡ DOUBLE POINTS -</span>}
+                  {formatQuestionTypeBadge(activeQuestion.type)}
                </p>
                <h2 className={`${promptSizeClass} text-white whitespace-pre-line leading-relaxed`}>
-                  <FormulaRenderer text={activeQuestion.prompt} category={matchData?.category || useLiveStore.getState().category} />
+                  {isEnglishQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category) ? (
+                     <EnglishPromptRenderer
+                        prompt={activeQuestion.prompt}
+                        revealAnswer={revealAnswers ? activeQuestion.answer : null}
+                     />
+                  ) : (
+                     <FormulaRenderer text={activeQuestion.prompt} category={matchData?.category || useLiveStore.getState().category} />
+                  )}
                </h2>
                {activeQuestion.subPrompt && (
                   <p className="text-[10px] sm:text-xs text-white/60 bg-white/5 px-2.5 py-0.5 sm:py-1 rounded-lg inline-block">
@@ -536,8 +550,12 @@ export const BattleView = ({
                      const isCorrect = choice === activeQuestion.answer;
                      const isOppSelected = revealAnswers && oppChoice === choice;
                      const hasImage = !!activeQuestion.imageUrl;
+                     const preserveCase = shouldPreserveChoiceCase(
+                        activeQuestion,
+                        matchData?.category || useLiveStore.getState().category,
+                     );
 
-                     let btnClass = `${hasImage ? "p-3.5 sm:p-3.5 md:p-2.5 min-h-[38px] sm:min-h-[44px] md:min-h-[38px]" : "p-4 sm:p-4 md:p-3 min-h-[48px] sm:min-h-[52px] md:min-h-[44px]"} rounded-xl sm:rounded-xl border-2 text-center font-black uppercase tracking-wider ${choiceSizeClass} flex items-center justify-center text-center relative overflow-hidden`;
+                     let btnClass = `${hasImage ? "p-3.5 sm:p-3.5 md:p-2.5 min-h-[38px] sm:min-h-[44px] md:min-h-[38px]" : "p-4 sm:p-4 md:p-3 min-h-[48px] sm:min-h-[52px] md:min-h-[44px]"} rounded-xl sm:rounded-xl border-2 text-center font-black ${preserveCase ? "tracking-normal" : "uppercase tracking-wider"} ${choiceSizeClass} flex items-center justify-center text-center relative overflow-hidden`;
                      if (selectedAnswer === null) {
                         btnClass += " cursor-pointer bg-white border-gray-200 text-gray-900 hover:bg-gray-100";
                      } else {
@@ -615,6 +633,28 @@ export const BattleView = ({
                </div>
             )}
 
+            {/* Instant Post-Round Micro-Rule Pill for English Language */}
+            {revealAnswers &&
+               activeQuestion.explanation &&
+               isEnglishQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category) && (
+                  <motion.div
+                     initial={{ opacity: 0, y: 6 }}
+                     animate={{ opacity: 1, y: 0 }}
+                     transition={{ duration: 0.2 }}
+                     className={`w-full max-w-md mx-auto px-5 mt-1 shrink-0`}
+                  >
+                     <div
+                        className={`rounded-xl border px-3 py-2 text-left text-[11px] sm:text-xs leading-snug backdrop-blur-xs ${
+                           selectedAnswer === activeQuestion.answer
+                              ? "bg-correct/10 border-correct/30 text-white/90"
+                              : "bg-amber-500/12 border-amber-400/40 text-amber-100"
+                        }`}
+                     >
+                        <span className="font-black mr-1">💡</span>
+                        <span>{activeQuestion.explanation}</span>
+                     </div>
+                  </motion.div>
+               )}
 
          </div>
 

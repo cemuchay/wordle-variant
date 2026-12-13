@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Swords, UserPlus, Search, ChevronLeft, ChevronRight, Play, Users, Flame, PauseCircle, Trash2, Eye, X } from "lucide-react";
+import { Swords, UserPlus, Search, ChevronLeft, ChevronRight, Play, Users, Flame, PauseCircle, Trash2, Eye, X, Bookmark, Sparkles } from "lucide-react";
 import { fetchTopicPreviewMedia, type TopicPreviewMedia } from "../shared/topicPreviewMedia";
 import { CATEGORIES } from "../shared/constants";
 import { CATEGORY_STYLE_MAP, DEFAULT_STYLE } from "../shared/categorySelectConstants";
@@ -8,6 +8,19 @@ import { type ProfileStats } from "../shared/types";
 import { type PausedMatch } from "../shared/pauseStorage";
 import { RankingView } from "../shared/RankingView";
 import { WordUpAvatar } from "../shared/WordUpAvatar";
+import EnglishPromptRenderer from "../shared/EnglishPromptRenderer";
+import { formatQuestionTypeBadge, getQuestionBadgeToneClass } from "../shared/questionDisplay";
+import {
+   computeEnglishMasterySummary,
+   getEnglishRankTitle,
+   loadLocalEnglishSkillStats,
+   loadLocalSavedRules,
+   removeSavedEnglishRule,
+   syncEnglishSkillStatsFromServer,
+   syncSavedEnglishRulesFromServer,
+   type EnglishSkillStatsMap,
+   type SavedEnglishRule,
+} from "../shared/englishMasteryService";
 import { supabase } from "../../lib/supabaseClient";
 import { Z_INDEX } from "../../constants/ui";
 import { useApp } from "../../context/AppContext";
@@ -48,8 +61,12 @@ export const TopicDetailsView = ({
    const [activeSection] = useState<"play" | "rankings">("play");
    const [playerSearch, setPlayerSearch] = useState("");
    const [showInviteOverlay, setShowInviteOverlay] = useState(false);
+   const [showSavedRules, setShowSavedRules] = useState(false);
    const [categoryStats, setCategoryStats] = useState<ProfileStats | null>(null);
+   const [englishStats, setEnglishStats] = useState<EnglishSkillStatsMap>(() => loadLocalEnglishSkillStats());
+   const [savedRules, setSavedRules] = useState<SavedEnglishRule[]>(() => loadLocalSavedRules("english_language"));
    const inviteSectionRef = useRef<HTMLDivElement | null>(null);
+   const isEnglishTopic = categoryId === "english_language" || categoryId === "english_fundamentals";
 
    const { triggerToast } = useApp();
    const { createMatch } = useAsyncMatchmaking(currentUser, categoryId, triggerToast);
@@ -174,6 +191,24 @@ export const TopicDetailsView = ({
 
       fetchCategoryStats();
    }, [currentUser, categoryId, userStats]);
+
+   useEffect(() => {
+      if (!isEnglishTopic) return;
+      let cancelled = false;
+      setEnglishStats(loadLocalEnglishSkillStats());
+      setSavedRules(loadLocalSavedRules("english_language"));
+      void syncEnglishSkillStatsFromServer(currentUser?.id).then((merged) => {
+         if (!cancelled) setEnglishStats(merged);
+      });
+      void syncSavedEnglishRulesFromServer(currentUser?.id, "english_language").then((rules) => {
+         if (!cancelled) setSavedRules(rules);
+      });
+      return () => {
+         cancelled = true;
+      };
+   }, [isEnglishTopic, currentUser?.id]);
+
+   const englishMastery = isEnglishTopic ? computeEnglishMasterySummary(englishStats) : null;
 
    const categoryObj = CATEGORIES.find((c) => c.id === categoryId) || CATEGORIES[0];
    const style = CATEGORY_STYLE_MAP[categoryId] || DEFAULT_STYLE;
@@ -324,6 +359,61 @@ export const TopicDetailsView = ({
                               )}
                            </div>
                         </div>
+
+                        {/* English Mastery Profile Card (Synced Across Devices) */}
+                        {isEnglishTopic && englishMastery && (
+                           <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 shadow-lg">
+                              <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+                                 <div className="flex items-center gap-1.5">
+                                    <Sparkles size={14} className="text-sky-400" />
+                                    <span className="text-[11px] font-black uppercase tracking-wider text-white">
+                                       English Mastery
+                                    </span>
+                                 </div>
+                                 <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                                    {getEnglishRankTitle(categoryStats?.rating ?? 600)}
+                                 </span>
+                              </div>
+
+                              <div className="space-y-2.5">
+                                 {englishMastery.pillars.map((pillar) => (
+                                    <div key={pillar.id} className="space-y-1">
+                                       <div className="flex items-center justify-between text-[10px] font-bold">
+                                          <span className={`uppercase tracking-wider font-black ${pillar.textClass}`}>
+                                             {pillar.label}
+                                          </span>
+                                          <span className="text-white/75">
+                                             {pillar.accuracyPct !== null
+                                                ? `${pillar.accuracyPct}% (${pillar.correct}/${pillar.attempts})${pillar.avgTimeSec ? ` • ${pillar.avgTimeSec}s` : ""}`
+                                                : "Unplayed"}
+                                          </span>
+                                       </div>
+                                       <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                                          <div
+                                             className={`h-full rounded-full transition-all duration-500 ${pillar.barClass}`}
+                                             style={{ width: `${pillar.accuracyPct ?? 0}%` }}
+                                          />
+                                       </div>
+                                    </div>
+                                 ))}
+                              </div>
+
+                              {englishMastery.weakestArchetype ? (
+                                 <div className="pt-1.5 border-t border-white/10 flex items-center justify-between text-[10px]">
+                                    <span className="text-white/55 font-bold uppercase tracking-wider">
+                                       Growth Focus
+                                    </span>
+                                    <span className="text-amber-300 font-black uppercase tracking-wider">
+                                       {englishMastery.weakestArchetype.label} ({englishMastery.weakestArchetype.accuracyPct}%)
+                                    </span>
+                                 </div>
+                              ) : (
+                                 <p className="text-[10px] text-white/50 font-bold text-center pt-1">
+                                    Play matches to track your 4-pillar accuracy & speed across 16 English disciplines.
+                                 </p>
+                              )}
+                           </div>
+                        )}
                      </div>
 
                      {/* RIGHT COLUMN: Action Buttons & Collapsible Challenge Panel */}
@@ -390,7 +480,84 @@ export const TopicDetailsView = ({
                               <UserPlus size={18} className="stroke-3" />
                               <span>Challenge a Friend</span>
                            </button>
+
+                           {isEnglishTopic && (
+                              <button
+                                 type="button"
+                                 onClick={() => setShowSavedRules((prev) => !prev)}
+                                 className="w-full bg-white/5 hover:bg-white/10 border border-white/15 text-white font-black uppercase py-3.5 rounded-2xl flex items-center justify-center gap-2 tracking-widest transition-all cursor-pointer text-xs"
+                              >
+                                 <Bookmark size={15} className="text-amber-300" />
+                                 <span>Saved Rules Notebook ({savedRules.length})</span>
+                              </button>
+                           )}
                         </div>
+
+                        {/* Collapsible Saved Rules / Mistake Notebook Drawer */}
+                        <AnimatePresence>
+                           {isEnglishTopic && showSavedRules && (
+                              <motion.div
+                                 initial={{ opacity: 0, height: 0 }}
+                                 animate={{ opacity: 1, height: "auto" }}
+                                 exit={{ opacity: 0, height: 0 }}
+                                 className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 overflow-hidden"
+                              >
+                                 <div className="flex items-center justify-between border-b border-white/10 pb-2">
+                                    <div className="flex items-center gap-1.5">
+                                       <Bookmark size={14} className="text-amber-300" />
+                                       <span className="text-xs font-black uppercase tracking-wider text-white">
+                                          Saved Rules ({savedRules.length})
+                                       </span>
+                                    </div>
+                                    <button
+                                       type="button"
+                                       onClick={() => setShowSavedRules(false)}
+                                       className="text-white/50 hover:text-white cursor-pointer"
+                                    >
+                                       <X size={14} />
+                                    </button>
+                                 </div>
+
+                                 {savedRules.length === 0 ? (
+                                    <p className="text-[11px] text-white/55 font-bold py-3 text-center leading-relaxed">
+                                       No rules saved yet. Tap "Save Rule" on any question after a match to build your personal study deck.
+                                    </p>
+                                 ) : (
+                                    <div className="space-y-2.5 max-h-[260px] overflow-y-auto scrollbar-hide pr-0.5">
+                                       {savedRules.map((rule) => (
+                                          <div
+                                             key={rule.ruleKey}
+                                             className="bg-black/30 border border-white/10 rounded-xl p-3 space-y-1.5 text-left"
+                                          >
+                                             <div className="flex items-center justify-between gap-2">
+                                                <span className={`text-[9px] font-black uppercase tracking-wider ${getQuestionBadgeToneClass(rule.archetype)}`}>
+                                                   {formatQuestionTypeBadge(rule.archetype)}
+                                                </span>
+                                                <button
+                                                   type="button"
+                                                   onClick={() => {
+                                                      const next = removeSavedEnglishRule(rule.ruleKey, currentUser?.id);
+                                                      setSavedRules(next);
+                                                   }}
+                                                   className="p-1 rounded-md text-white/40 hover:text-red-400 hover:bg-white/5 transition-colors cursor-pointer"
+                                                   title="Mark mastered / remove"
+                                                >
+                                                   <Trash2 size={12} />
+                                                </button>
+                                             </div>
+                                             <div className="text-[11px] font-bold text-white leading-snug">
+                                                <EnglishPromptRenderer prompt={rule.prompt} revealAnswer={rule.answer} compact />
+                                             </div>
+                                             <p className="text-[10px] text-amber-200/90 leading-relaxed">
+                                                💡 {rule.explanation}
+                                             </p>
+                                          </div>
+                                       ))}
+                                    </div>
+                                 )}
+                              </motion.div>
+                           )}
+                        </AnimatePresence>
 
                         {/* Collapsible Invite Friend Drawer */}
                         <AnimatePresence>

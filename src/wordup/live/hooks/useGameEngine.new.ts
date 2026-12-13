@@ -1247,10 +1247,29 @@ export function useGameEngine(props: EngineProps) {
                         const { getQuestionRequestContext, recordPlayedQuestions } = await import(
                             "../../shared/questionHistoryService"
                         );
-                        const { userId, excludeQuestionIds, excludeEntityIds } = await getQuestionRequestContext(category);
+                        const { getWeakEnglishArchetypes } = await import(
+                            "../../shared/englishMasteryService"
+                        );
+                        const { userId, excludeQuestionIds, excludeEntityIds, excludePrompts, excludeConceptKeys } = await getQuestionRequestContext(category);
+                        const weakArchetypes =
+                            category === "english_language" || category === "english_fundamentals"
+                                ? getWeakEnglishArchetypes()
+                                : [];
                         const { data: edgeData } = await supabase.functions.invoke(
                             "generate-match-questions",
-                            { body: { matchId: cleanId, category, seed, userId, excludeQuestionIds, excludeEntityIds } },
+                            {
+                                body: {
+                                    matchId: cleanId,
+                                    category,
+                                    seed,
+                                    userId,
+                                    excludeQuestionIds,
+                                    excludeEntityIds,
+                                    excludePrompts,
+                                    excludeConceptKeys,
+                                    ...(weakArchetypes.length > 0 ? { weakArchetypes } : {}),
+                                },
+                            },
                         );
                         if (edgeData?.encryptedQuestions && edgeData?.encryptionKey) {
                             encryptedQuestionsRef.current = edgeData.encryptedQuestions;
@@ -1261,8 +1280,9 @@ export function useGameEngine(props: EngineProps) {
                             } as unknown as Parameters<typeof decryptMatchQuestions>[0]);
                             recordPlayedQuestions(
                                 category,
-                                questions as Array<{ id?: unknown; entityId?: unknown; prompt?: unknown }>,
+                                questions as Array<{ id?: unknown; entityId?: unknown; prompt?: unknown; conceptKey?: unknown }>,
                                 Array.isArray(edgeData?.chosenEntityIds) ? edgeData.chosenEntityIds : [],
+                                Array.isArray(edgeData?.chosenConceptKeys) ? edgeData.chosenConceptKeys : [],
                             );
                         } else {
                             questions = await generateWordUpQuestions(category);
@@ -1358,7 +1378,7 @@ export function useGameEngine(props: EngineProps) {
                 void import("../../shared/questionHistoryService").then(({ recordPlayedQuestions }) => {
                     recordPlayedQuestions(
                         (match.category as string | undefined) || activeCategory,
-                        questions as Array<{ id?: unknown; entityId?: unknown; prompt?: unknown }>,
+                        questions as Array<{ id?: unknown; entityId?: unknown; prompt?: unknown; conceptKey?: unknown }>,
                     );
                 });
                 await preloadMatchImages(questions);

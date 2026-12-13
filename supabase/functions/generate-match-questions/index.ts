@@ -17,6 +17,12 @@ import { generateMathsQuestion } from "./maths.ts";
 import { generateEnglishQuestion } from "./english.ts";
 import { generatePhysicsQuestion } from "./physics.ts";
 import { getRandomMatchingTemplate, FAKE_BIBLE_BOOKS } from "./templates.ts";
+import {
+   buildLowPoolFallbackQuestion,
+   fetchEntityPoolWithWidening,
+   topUpFlagBearerEntities,
+   type EntityRpcParams,
+} from "./entityPoolUtils.ts";
 
 // ── Crypto ───────────────────────────────────────────────────
 
@@ -144,7 +150,11 @@ function generateQuestion(
    if (qObj && qObj.choices && Array.isArray(qObj.choices)) {
       const isTrueFalse = qObj.choices.includes("True") && qObj.choices.includes("False");
       if (!isTrueFalse && qObj.answer) {
-         const fallbackPool = [
+         const isBibleCategory = Boolean(category && category.toLowerCase().includes("bible"));
+         const entityLabelPool = allEntities
+            .map((e: { label?: unknown }) => String(e?.label ?? "").trim())
+            .filter((lbl: string) => lbl && lbl !== qObj.answer);
+         const bibleFallbackPool = [
             "Book of Thomas",
             "Genesis",
             "Exodus",
@@ -161,6 +171,9 @@ function generateQuestion(
             "Romans",
             "Corinthians"
          ];
+         const fallbackPool = isBibleCategory
+            ? bibleFallbackPool
+            : seededShuffle(Array.from(new Set(entityLabelPool)), rng);
          const uniqueChoices = Array.from(new Set(qObj.choices)).filter((c) => Boolean(c));
          if (!uniqueChoices.includes(qObj.answer)) {
             uniqueChoices.unshift(qObj.answer);
@@ -186,8 +199,13 @@ function generateQuestion(
       }
    }
 
-   // ── Misspelling distractor injection (15% chance for multiple choice) ──
+   // ── Misspelling distractor injection (15% chance for non-language multiple choice) ──
+   const isLanguageCategory =
+      category === "english_language" ||
+      category === "english_fundamentals" ||
+      (category ? CATEGORY_SUPER_MAP[category] === "language_arts" : false);
    if (
+      !isLanguageCategory &&
       qObj &&
       qObj.choices &&
       qObj.choices.length >= 4 &&
@@ -291,15 +309,15 @@ function _generateQuestion(
    const meta = entity?.metadata || {};
    const categoryType = category || entity?.type || "";
 
-   if (!entity || allEntities.length < 2) {
-      return {
-         type: "definition",
-         prompt: `Identify: ${label}`,
-         choices: [label, "Unknown", "None", "All"],
-         answer: label,
-         explanation: `The correct answer is "${label}".`,
-      };
+   const workingEntities =
+      categoryType === "flag_bearer" && allEntities.length < 4
+         ? topUpFlagBearerEntities(allEntities, 12, rng)
+         : allEntities;
+
+   if (!entity || workingEntities.length < 2) {
+      return buildLowPoolFallbackQuestion(entity, categoryType, rng);
    }
+   allEntities = workingEntities;
 
    // ── Check if a handcrafted matrix template is available ──
    const template = getRandomMatchingTemplate(entity, categoryType, rng, customTemplates);
@@ -377,7 +395,7 @@ function _generateQuestion(
              );
              if (sameContinentEntities.length >= 3) {
                 distractors = seededShuffle(
-                   sameContinentEntities.map((e) => e.label).filter((l) => l !== answerVal && l !== label),
+                   [...new Set(sameContinentEntities.map((e) => e.label).filter((l) => l !== answerVal && l !== label))],
                    rng
                 ).slice(0, 3);
              }
@@ -1069,13 +1087,20 @@ function resolveHandcraftedQuestion(hq: any, rng: () => number): any {
       shuffledFinalChoices = cryptoShuffle([answerStr, ...chosenWrong]);
    }
 
+   const resolvedType =
+      typeof hq?.question_type === "string" && hq.question_type.trim().length > 0
+         ? hq.question_type.trim()
+         : "definition";
+
    return {
-      type: "definition",
+      type: resolvedType,
       id: hq.id,
       prompt: finalPrompt,
       choices: shuffledFinalChoices,
       answer: finalAnswer,
       explanation: finalExplanation,
+      ...(resolvedType.startsWith("english_") ? { preserveCase: true } : {}),
+      ...(typeof hq?.difficulty === "number" ? { difficulty: hq.difficulty } : {}),
       ...(finalImageUrl ? { imageUrl: finalImageUrl } : {}),
    };
 }
@@ -1096,6 +1121,9 @@ serve(async (req) => {
          userId: clientUserId,
          excludeQuestionIds: rawExcludeIds,
          excludeEntityIds: rawExcludeEntityIds,
+         excludePrompts: rawExcludePrompts,
+         excludeConceptKeys: rawExcludeConceptKeys,
+         weakArchetypes: rawWeakArchetypes,
          isPrefetch: rawIsPrefetch,
       } = await req.json();
       const isPrefetch = rawIsPrefetch === true;
@@ -1108,6 +1136,27 @@ serve(async (req) => {
          ? rawExcludeEntityIds.filter((id: unknown) => typeof id === "string" && UUID_RX.test(id)).slice(0, 300)
          : [];
       const clientExcludeEntitySet = new Set<string>(clientExcludeEntityIds);
+      const clientExcludePromptSet = new Set<string>(
+         Array.isArray(rawExcludePrompts)
+            ? rawExcludePrompts
+                 .filter((p: unknown): p is string => typeof p === "string" && p.trim().length > 0)
+                 .map((p: string) => p.trim().toLowerCase().replace(/\s+/g, " "))
+                 .slice(0, 160)
+            : [],
+      );
+      const clientExcludeConceptSet = new Set<string>(
+         Array.isArray(rawExcludeConceptKeys)
+            ? rawExcludeConceptKeys
+                 .filter((k: unknown): k is string => typeof k === "string" && k.trim().length > 0 && k.trim().length <= 120)
+                 .map((k: string) => k.trim().toLowerCase())
+                 .slice(0, 200)
+            : [],
+      );
+      const clientWeakArchetypes: string[] = Array.isArray(rawWeakArchetypes)
+         ? rawWeakArchetypes
+              .filter((a: unknown): a is string => typeof a === "string" && a.startsWith("english_"))
+              .slice(0, 6)
+         : [];
 
       if (!matchId || !category) {
          return new Response(
@@ -1198,85 +1247,56 @@ serve(async (req) => {
            `${logPrefix} Category rating=${categoryRating} → target difficulty=${targetDifficulty}`,
         );
 
-       // ── Entity fetch: unseen-first with pool-size fallback ──
-       const stretchDifficultyMax = Math.min(5, targetDifficulty + 2);
-       const COMFORT_LIMIT = 80;
-       const STRETCH_LIMIT = 40;
-       const MIN_ENTITY_POOL = 20;
+        const config = await fetchQuestionConfigFromDB(category, supabaseClient);
+        const skipUnusedEntityFetch =
+           category === "english_language" && config.proceduralWeight >= 1.0;
 
-       // Helper: fetch entities with given params, wrapped for resilience
-       const fetchEntities = async (params: Record<string, any>): Promise<any[]> => {
-          try {
-             const { data, error } = await supabaseClient.rpc("get_wordup_entities_v2", params);
-             if (error) {
-                console.warn(`${logPrefix} Entity RPC error:`, error.message);
-                return [];
-             }
-             return data || [];
-          } catch (e: any) {
-             console.warn(`${logPrefix} Entity RPC exception:`, e.message);
-             return [];
-          }
-       };
+        // ── Entity fetch: unseen-first with progressive widening ──
+        const COMFORT_LIMIT = 80;
+        const STRETCH_LIMIT = 40;
+        const MIN_ENTITY_POOL = 20;
 
-       // First pass: try with p_exclude_seen (requires updated SQL)
-       let comfortEntities = await fetchEntities({
-          p_category: category,
-          p_user_ids: playerIds,
-          p_limit_per_type: COMFORT_LIMIT,
-          p_difficulty_max: targetDifficulty,
-          p_exclude_seen: true,
-       });
-       let stretchEntities = stretchDifficultyMax > targetDifficulty
-          ? await fetchEntities({
-               p_category: category,
-               p_user_ids: playerIds,
-               p_limit_per_type: STRETCH_LIMIT,
-               p_difficulty_min: targetDifficulty,
-               p_difficulty_max: stretchDifficultyMax,
-               p_exclude_seen: true,
-            })
-          : [];
+        let comfortEntities: any[] = [];
+        let stretchEntities: any[] = [];
 
-       // Dedup stretch against comfort
-       stretchEntities = stretchEntities.filter(
-          (e: any) => !comfortEntities.some((ce: any) => ce.id === e.id),
-       );
+        if (skipUnusedEntityFetch) {
+           console.log(
+              `${logPrefix} Skipping entity RPC for pure-procedural category="${category}" (proceduralWeight=${config.proceduralWeight})`,
+           );
+        } else {
+           // Helper: fetch entities with explicit 6-arg RPC params, wrapped for resilience
+           const fetchEntities = async (params: EntityRpcParams): Promise<any[]> => {
+              try {
+                 const { data, error } = await supabaseClient.rpc("get_wordup_entities_v2", params);
+                 if (error) {
+                    console.warn(`${logPrefix} Entity RPC error:`, error.message);
+                    return [];
+                 }
+                 return data || [];
+              } catch (e: any) {
+                 console.warn(`${logPrefix} Entity RPC exception:`, e.message);
+                 return [];
+              }
+           };
 
-       // If pool is too small, re-fetch without exclude_seen (includes seen entities, still sorted least-seen-first)
-       const totalFirstPass = comfortEntities.length + stretchEntities.length;
-       if (totalFirstPass < MIN_ENTITY_POOL) {
-          console.log(
-             `${logPrefix} Only ${totalFirstPass} unseen entities, widening pool with seen entities`,
-          );
-          const moreComfort = await fetchEntities({
-             p_category: category,
-             p_user_ids: playerIds,
-             p_limit_per_type: COMFORT_LIMIT,
-             p_difficulty_max: targetDifficulty,
-          });
-          const moreStretch = stretchDifficultyMax > targetDifficulty
-             ? await fetchEntities({
-                  p_category: category,
-                  p_user_ids: playerIds,
-                  p_limit_per_type: STRETCH_LIMIT,
-                  p_difficulty_min: targetDifficulty,
-                  p_difficulty_max: stretchDifficultyMax,
-               })
-             : [];
-
-          // Merge: unseen first, then seen (deduped by id)
-          const seenIds = new Set([
-             ...comfortEntities.map((e: any) => e.id),
-             ...stretchEntities.map((e: any) => e.id),
-          ]);
-          comfortEntities = [...comfortEntities, ...moreComfort.filter((e: any) => !seenIds.has(e.id))];
-          stretchEntities = [...stretchEntities, ...moreStretch.filter((e: any) => !seenIds.has(e.id))];
-       }
+           const widened = await fetchEntityPoolWithWidening({
+              category,
+              playerIds,
+              targetDifficulty,
+              targetQuestionCount,
+              comfortLimit: COMFORT_LIMIT,
+              stretchLimit: STRETCH_LIMIT,
+              minEntityPool: MIN_ENTITY_POOL,
+              fetchEntities,
+              log: (msg) => console.log(`${logPrefix} ${msg}`),
+           });
+           comfortEntities = widened.comfortEntities;
+           stretchEntities = widened.stretchEntities;
+        }
 
        // Mark each entity with its bucket origin for seen-count tracking and normalize continent metadata
        const NORTH_AMERICA_CODES = new Set(["us", "ca", "mx", "cu", "jm", "ht", "do", "gt", "hn", "sv", "ni", "cr", "pa", "bs", "bb", "bz"]);
-       const entityList: any[] = [
+       let entityList: any[] = [
           ...comfortEntities.map((e: any) => ({ ...e, _bucket: "comfort" })),
           ...stretchEntities.map((e: any) => ({ ...e, _bucket: "stretch" })),
        ].map((e: any) => {
@@ -1293,6 +1313,22 @@ serve(async (req) => {
           }
           return e;
        });
+
+       // Guarantee Flag Bearer never runs with a starved entity pool even during DB outages
+       if (category === "flag_bearer") {
+          const minFlagPool = Math.min(48, Math.max(12, targetQuestionCount));
+          if (entityList.length < minFlagPool) {
+             const beforeCount = entityList.length;
+             entityList = topUpFlagBearerEntities(
+                entityList,
+                minFlagPool,
+                createSeededRandom(hashSeed(`${seed}-flag-topup`)),
+             );
+             console.warn(
+                `${logPrefix} Flag Bearer entity pool was sparse (${beforeCount}), topped up to ${entityList.length} countries`,
+             );
+          }
+       }
 
        console.log(
           `${logPrefix} Fetched ${entityList.length} total entities (${comfortEntities.length} comfort + ${stretchEntities.length} stretch) for category="${category}"`,
@@ -1362,22 +1398,51 @@ serve(async (req) => {
            );
 
            // Step 2: Fetch all active (unexpired) handcrafted + curated questions for the category
-           const { data: hcData, error: hcError } = await supabaseClient
-             .from("wordup_handcrafted_questions")
-             .select(`
-                id,
-                prompt,
-                choices,
-                answer,
-                explanation,
-                variations,
-                image_url,
-                difficulty,
-                stats:wordup_question_stats(difficulty_elo, topic_elo)
-             `)
-             .eq("category", category)
-             .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
-             .limit(3000);
+           let hcData: any[] | null = null;
+           let hcError: any = null;
+           const nowIso = new Date().toISOString();
+           {
+              const res = await supabaseClient
+                 .from("wordup_handcrafted_questions")
+                 .select(`
+                    id,
+                    prompt,
+                    choices,
+                    answer,
+                    explanation,
+                    variations,
+                    image_url,
+                    difficulty,
+                    question_type,
+                    stats:wordup_question_stats(difficulty_elo, topic_elo)
+                 `)
+                 .eq("category", category)
+                 .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+                 .limit(3000);
+              hcData = res.data;
+              hcError = res.error;
+           }
+           if (hcError && String(hcError.message || "").includes("question_type")) {
+              // Backward-compatible fallback if migration adding question_type hasn't run yet
+              const resFallback = await supabaseClient
+                 .from("wordup_handcrafted_questions")
+                 .select(`
+                    id,
+                    prompt,
+                    choices,
+                    answer,
+                    explanation,
+                    variations,
+                    image_url,
+                    difficulty,
+                    stats:wordup_question_stats(difficulty_elo, topic_elo)
+                 `)
+                 .eq("category", category)
+                 .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+                 .limit(3000);
+              hcData = resFallback.data;
+              hcError = resFallback.error;
+           }
 
           if (hcError) {
              console.warn(
@@ -1412,6 +1477,7 @@ serve(async (req) => {
                     variations: hq.variations,
                     image_url: hq.image_url,
                     difficulty,
+                    question_type: hq.question_type ?? null,
                     seenCount,
                     seenStatus,
                     clientExcluded,
@@ -1442,10 +1508,23 @@ serve(async (req) => {
                     .flatMap((b) => seededShuffle(bands.get(b)!, orderRng));
               };
 
-              const unseen = enriched.filter((q: any) => !q.clientExcluded && q.seenStatus === "none");
-              const seenSome = enriched.filter((q: any) => !q.clientExcluded && q.seenStatus === "some");
-              const seenAll = enriched.filter((q: any) => !q.clientExcluded && q.seenStatus === "all");
-              const excludedRecent = enriched
+              const isEnglishCat =
+                 category === "english_language" || category === "english_fundamentals";
+              const eligibleEnriched = isEnglishCat
+                 ? enriched.filter((q: any) => {
+                      if (q.difficultyProximity > 1) return false;
+                      const normPrompt = String(q.prompt || "")
+                         .trim()
+                         .toLowerCase()
+                         .replace(/\s+/g, " ");
+                      return !clientExcludePromptSet.has(normPrompt);
+                   })
+                 : enriched;
+
+              const unseen = eligibleEnriched.filter((q: any) => !q.clientExcluded && q.seenStatus === "none");
+              const seenSome = eligibleEnriched.filter((q: any) => !q.clientExcluded && q.seenStatus === "some");
+              const seenAll = eligibleEnriched.filter((q: any) => !q.clientExcluded && q.seenStatus === "all");
+              const excludedRecent = eligibleEnriched
                  .filter((q: any) => q.clientExcluded)
                  .sort((a: any, b: any) => b.clientExcludeOrder - a.clientExcludeOrder);
 
@@ -1466,48 +1545,48 @@ serve(async (req) => {
          `${logPrefix} Fetched ${handcraftedList.length} active handcrafted questions (user skill=${userTopicSkill})`,
       );
 
-      // Fetch custom templates for this topic from DB
+      // Fetch custom templates for this topic from DB (skip for pure-procedural English)
       let dbTemplatesList: any[] = [];
       const queryCategory = (category === "element_arena" || category === "periodic-table" || category === "periodic_table") ? "chemistry" : category;
-      try {
-         const { data: qTemplates, error: qTemplatesError } = await supabaseClient
-            .from("question_templates")
-            .select(`
-               id,
-               answer_key,
-               required_keys,
-               prompts,
-               explanations,
-               topics!inner(slug)
-            `)
-            .eq("topics.slug", queryCategory);
+      if (!skipUnusedEntityFetch) {
+         try {
+            const { data: qTemplates, error: qTemplatesError } = await supabaseClient
+               .from("question_templates")
+               .select(`
+                  id,
+                  answer_key,
+                  required_keys,
+                  prompts,
+                  explanations,
+                  topics!inner(slug)
+               `)
+               .eq("topics.slug", queryCategory);
 
-         if (qTemplatesError) {
-            console.warn(`${logPrefix} Error fetching question templates:`, qTemplatesError);
-         } else {
-            dbTemplatesList = (qTemplates || []).map((t: any) => ({
-               id: t.id,
-               category: category,
-               answerKey: t.answer_key,
-               requiredKeys: t.required_keys,
-               prompts: t.prompts,
-               explanations: t.explanations,
-            }));
+            if (qTemplatesError) {
+               console.warn(`${logPrefix} Error fetching question templates:`, qTemplatesError);
+            } else {
+               dbTemplatesList = (qTemplates || []).map((t: any) => ({
+                  id: t.id,
+                  category: category,
+                  answerKey: t.answer_key,
+                  requiredKeys: t.required_keys,
+                  prompts: t.prompts,
+                  explanations: t.explanations,
+               }));
+            }
+         } catch (e: any) {
+            console.warn(`${logPrefix} Question templates query exception:`, e.message);
          }
-      } catch (e: any) {
-         console.warn(`${logPrefix} Question templates query exception:`, e.message);
+         console.log(
+            `${logPrefix} Fetched ${dbTemplatesList.length} database question templates`,
+         );
       }
-      console.log(
-         `${logPrefix} Fetched ${dbTemplatesList.length} database question templates`,
-      );
 
       const matchRng = createSeededRandom(hashSeed(seed));
       // handcraftedList is already priority-ordered (unseen → least-recently-seen);
       // a flat shuffle here would push recently-seen questions back to the front.
       const shuffledHandcrafted = handcraftedList;
       let handcraftedCursor = 0;
-
-      const config = await fetchQuestionConfigFromDB(category, supabaseClient);
 
 
       // Weighted variant selection from config
@@ -1577,8 +1656,18 @@ serve(async (req) => {
 
       const generatedPrompts = new Set<string>();
       const chosenHandcraftedIds: string[] = [];
+      let englishSliceUsedArchetypes = new Set<string>();
+      let englishLastArchetype: string | null = null;
+      const englishUsedConceptKeys = new Set<string>();
+
+      const isSoloOrBotMatch =
+         isPrefetch || !existing || Boolean(existing.is_bot_match) || playerIds.length <= 1;
+      const effectiveWeakArchetypes = isSoloOrBotMatch ? clientWeakArchetypes : [];
 
       for (let i = 0; i < targetQuestionCount; i++) {
+         if (i > 0 && i % 7 === 0) {
+            englishSliceUsedArchetypes = new Set<string>();
+         }
          const attempts = 5;
          let q: any = null;
          let chosenEntity: any = null;
@@ -1589,9 +1678,14 @@ serve(async (req) => {
             const roundRng = createSeededRandom(hashSeed(roundSeed));
             const variant = variantSequence[i] ?? 0;
 
-             const baseWeave = config.handcraftedWeaveProbability ?? 0.4;
-             // Beginners get more handcrafted questions, advanced get more procedural
-             const weaveProb = baseWeave * (1.5 - targetDifficulty * 0.15);
+             const isEnglishCategory =
+                category === "english_language" || category === "english_fundamentals";
+             const baseWeave = config.handcraftedWeaveProbability ?? (isEnglishCategory ? 0.2 : 0.4);
+             // Keep English primarily powered by the 16-archetype procedural Match Director
+             // while weaving showcase handcrafted questions cleanly (~20% cap).
+             const weaveProb = isEnglishCategory
+                ? Math.min(baseWeave, 0.25)
+                : baseWeave * (1.5 - targetDifficulty * 0.15);
 
             // ── Mix Strategy: Weave unexpired handcrafted questions from DB ──
             // Handcrafted questions are always higher quality than procedural — prefer them
@@ -1601,24 +1695,28 @@ serve(async (req) => {
             ) {
                const isValidHq = (s: any) =>
                   s && s.prompt && s.choices && s.choices.length >= 2;
+               const hqPromptKey = (s: any) => {
+                  const base = (s?.prompt || "").trim().toLowerCase();
+                  return s?.image_url ? `${base}::${String(s.image_url).trim().toLowerCase()}` : base;
+               };
 
                // Walk forward to find a valid, non-duplicate handcrafted question
                let hq = shuffledHandcrafted[handcraftedCursor];
                handcraftedCursor++;
                while (
                   handcraftedCursor < shuffledHandcrafted.length &&
-                  (!isValidHq(hq) || generatedPrompts.has(hq.prompt.trim().toLowerCase()))
+                  (!isValidHq(hq) || generatedPrompts.has(hqPromptKey(hq)))
                ) {
                   hq = shuffledHandcrafted[handcraftedCursor];
                   handcraftedCursor++;
                }
 
                // If current candidate is invalid, scan the full list for any valid unseen
-               if (!isValidHq(hq) || generatedPrompts.has(hq.prompt.trim().toLowerCase())) {
+               if (!isValidHq(hq) || generatedPrompts.has(hqPromptKey(hq))) {
                   let found = false;
                   for (let j = 0; j < shuffledHandcrafted.length; j++) {
                      const candidate = shuffledHandcrafted[j];
-                     if (isValidHq(candidate) && !generatedPrompts.has(candidate.prompt.trim().toLowerCase())) {
+                     if (isValidHq(candidate) && !generatedPrompts.has(hqPromptKey(candidate))) {
                         hq = candidate;
                         found = true;
                         break;
@@ -1627,7 +1725,7 @@ serve(async (req) => {
                   if (!found) q = null; // truly no valid handcrafted — fall through to procedural
                }
 
-               if (q === null && isValidHq(hq) && !generatedPrompts.has(hq.prompt.trim().toLowerCase())) {
+               if (q === null && isValidHq(hq) && !generatedPrompts.has(hqPromptKey(hq))) {
                   q = resolveHandcraftedQuestion(hq, roundRng);
                   if (hq.seenStatus !== "none") {
                      matchSeenCount++;
@@ -1653,7 +1751,23 @@ serve(async (req) => {
                      config.proceduralWeight,
                   );
                   hqChosen = null;
-               } else if (category === "english_language") {
+               } else if (category === "english_language" || category === "english_fundamentals") {
+                  const combinedExcludePrompts = new Set<string>([
+                     ...clientExcludePromptSet,
+                     ...generatedPrompts,
+                  ]);
+                  const englishContext = {
+                     targetDifficulty,
+                     roundIndex: i,
+                     totalRounds: targetQuestionCount,
+                     category,
+                     usedArchetypes: englishSliceUsedArchetypes,
+                     lastArchetype: englishLastArchetype,
+                     usedConceptKeys: englishUsedConceptKeys,
+                     excludePrompts: combinedExcludePrompts,
+                     excludeConceptKeys: clientExcludeConceptSet,
+                     weakArchetypes: effectiveWeakArchetypes,
+                  };
                   chosenEntity = matchSeenCount < MATCH_SEEN_CAP
                      ? (entityList.length > 0 ? getNextUnseenEntity() || getNextEntity() : null)
                      : (entityList.length > 0 ? getNextEntity() : null);
@@ -1664,8 +1778,15 @@ serve(async (req) => {
                      roundRng,
                      variant,
                      config.proceduralWeight,
+                     englishContext,
                   );
-                  if (!q && chosenEntity) {
+                  if (q) {
+                     // Procedural question won — release the pre-allocated entity so we don't mark it seen!
+                     if (chosenEntity?.id) {
+                        usedIds.delete(chosenEntity.id);
+                     }
+                     chosenEntity = null;
+                  } else if (chosenEntity) {
                      q = generateQuestion(
                         roundSeed,
                         chosenEntity,
@@ -1713,10 +1834,14 @@ serve(async (req) => {
                       if (shuffledHandcrafted.length > 0) {
                          const isValidHq = (s: any) =>
                             s && s.prompt && s.choices && s.choices.length >= 2;
+                         const fallbackHqPromptKey = (s: any) => {
+                            const base = (s?.prompt || "").trim().toLowerCase();
+                            return s?.image_url ? `${base}::${String(s.image_url).trim().toLowerCase()}` : base;
+                         };
                          let fallbackHq: any = null;
                          for (let j = 0; j < shuffledHandcrafted.length; j++) {
                             const candidate = shuffledHandcrafted[(handcraftedCursor + j) % shuffledHandcrafted.length];
-                            if (isValidHq(candidate) && !generatedPrompts.has(candidate.prompt.trim().toLowerCase())) {
+                            if (isValidHq(candidate) && !generatedPrompts.has(fallbackHqPromptKey(candidate))) {
                                fallbackHq = candidate;
                                handcraftedCursor = (handcraftedCursor + j + 1) % shuffledHandcrafted.length;
                                break;
@@ -1729,20 +1854,44 @@ serve(async (req) => {
                             }
                             hqChosen = fallbackHq;
                          } else {
+                            const englishFallbackCtx = {
+                               targetDifficulty,
+                               roundIndex: i,
+                               totalRounds: targetQuestionCount,
+                               category,
+                               usedArchetypes: englishSliceUsedArchetypes,
+                               lastArchetype: englishLastArchetype,
+                               usedConceptKeys: englishUsedConceptKeys,
+                               excludePrompts: new Set<string>([...clientExcludePromptSet, ...generatedPrompts]),
+                            };
                             if (isPhysicsCategory) {
                                q = generatePhysicsQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight);
                             } else if (isWordCategory) {
-                               q = generateEnglishQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight);
+                               q = generateEnglishQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight, englishFallbackCtx);
+                            } else if (category === "flag_bearer") {
+                               q = buildLowPoolFallbackQuestion(null, "flag_bearer", roundRng);
                             } else {
                                q = generateMathsQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight);
                             }
                             hqChosen = null;
                          }
                       } else {
+                          const englishFallbackCtx = {
+                             targetDifficulty,
+                             roundIndex: i,
+                             totalRounds: targetQuestionCount,
+                             category,
+                             usedArchetypes: englishSliceUsedArchetypes,
+                             lastArchetype: englishLastArchetype,
+                             usedConceptKeys: englishUsedConceptKeys,
+                             excludePrompts: new Set<string>([...clientExcludePromptSet, ...generatedPrompts]),
+                          };
                           if (isPhysicsCategory) {
                              q = generatePhysicsQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight);
                           } else if (isWordCategory) {
-                             q = generateEnglishQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight);
+                             q = generateEnglishQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight, englishFallbackCtx);
+                          } else if (category === "flag_bearer") {
+                             q = buildLowPoolFallbackQuestion(null, "flag_bearer", roundRng);
                           } else {
                              q = generateMathsQuestion(roundSeed, null, [], roundRng, variant, config.proceduralWeight);
                           }
@@ -1769,11 +1918,21 @@ serve(async (req) => {
 
             if (q) {
                const cleanedPrompt = q.prompt.trim().toLowerCase();
+               const promptDedupKey = q.imageUrl
+                  ? `${cleanedPrompt}::${String(q.imageUrl).trim().toLowerCase()}`
+                  : cleanedPrompt;
                // Allow duplicates only if we run out of unique entities to prevent infinite loops
-                if (!generatedPrompts.has(cleanedPrompt) || shuffledEntities.length <= questions.length) {
-                   generatedPrompts.add(cleanedPrompt);
+                if (!generatedPrompts.has(promptDedupKey) || shuffledEntities.length <= questions.length) {
+                   generatedPrompts.add(promptDedupKey);
+                   if (q.type && String(q.type).startsWith("english_")) {
+                      englishSliceUsedArchetypes.add(q.type);
+                      englishLastArchetype = q.type;
+                   }
+                   if (q.conceptKey) {
+                      englishUsedConceptKeys.add(String(q.conceptKey));
+                   }
                    if (chosenEntity) {
-                      if (chosenEntity.id && !q.entityId) {
+                      if (chosenEntity.id && UUID_RX.test(chosenEntity.id) && !q.entityId) {
                          q.entityId = chosenEntity.id;
                       }
                       // Track seen count for entities
@@ -1815,6 +1974,36 @@ serve(async (req) => {
          } else {
             console.warn(`${logPrefix} Round ${i}: failed to generate any unique question — generating fallback`);
             const fallbackSeed = `${seed}-${i}-emergency-fallback`;
+            if (category === "english_language" || category === "english_fundamentals") {
+               const fallbackRng = createSeededRandom(hashSeed(fallbackSeed));
+               const fallbackEnglish = generateEnglishQuestion(
+                  fallbackSeed,
+                  null,
+                  [],
+                  fallbackRng,
+                  0,
+                  1.0,
+                  {
+                     targetDifficulty,
+                     roundIndex: i,
+                     totalRounds: targetQuestionCount,
+                     category,
+                     usedArchetypes: englishSliceUsedArchetypes,
+                     lastArchetype: englishLastArchetype,
+                     usedConceptKeys: englishUsedConceptKeys,
+                     excludePrompts: generatedPrompts,
+                     excludeConceptKeys: clientExcludeConceptSet,
+                     weakArchetypes: effectiveWeakArchetypes,
+                  },
+               );
+               if (fallbackEnglish) {
+                  englishSliceUsedArchetypes.add(fallbackEnglish.type);
+                  englishLastArchetype = fallbackEnglish.type;
+                  englishUsedConceptKeys.add(fallbackEnglish.conceptKey);
+                  questions.push(fallbackEnglish);
+                  continue;
+               }
+            }
             let categoryDefaultEntity = { label: "General Topic", metadata: {} };
             if (category === "chemistry") {
                categoryDefaultEntity = { label: "Hydrogen", metadata: { symbol: "H", atomic_number: "1" } };
@@ -1890,7 +2079,7 @@ serve(async (req) => {
 
          // Log the chosen entities in the user history table for tracking (skip for unplayed prefetches)
          const validChosenEntityIds = chosenEntities
-            .filter((e) => e && e.id)
+            .filter((e) => e && typeof e.id === "string" && UUID_RX.test(e.id))
             .map((e) => e.id);
 
          if (!isPrefetch && validChosenEntityIds.length > 0 && playerIds.length > 0) {
@@ -1939,6 +2128,14 @@ serve(async (req) => {
          }
       }
 
+      const chosenConceptKeys = Array.from(
+         new Set(
+            questions
+               .map((item: any) => (typeof item?.conceptKey === "string" ? item.conceptKey.trim() : ""))
+               .filter(Boolean),
+         ),
+      );
+
       console.log(`${logPrefix} Returning success response`);
       return new Response(
          JSON.stringify({
@@ -1947,7 +2144,10 @@ serve(async (req) => {
             encryptionKey,
             questionCount: questions.length,
             chosenHandcraftedIds,
-            chosenEntityIds: chosenEntities.filter((e) => e && e.id).map((e) => e.id),
+            chosenEntityIds: chosenEntities
+               .filter((e) => e && typeof e.id === "string" && UUID_RX.test(e.id))
+               .map((e) => e.id),
+            chosenConceptKeys,
          }),
          { headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );

@@ -482,13 +482,13 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       category: "english_language",
       requiredKeys: ["definition"],
       prompts: [
-         'Which word matches this English definition: "{definition}"?',
+         'Which word matches this definition: "{definition}"?',
          'What term is defined as: "{definition}"?',
-         'Identify the vocab word that is defined as follows: "{definition}"',
-         'In English grammar or vocabulary, what does the term "{label}" mean?',
+         'Which vocabulary word means: "{definition}"?',
+         'Identify the English term for: "{definition}"',
       ],
       explanations: [
-         '"{label}" matches the definition: "{definition}".',
+         '"{label}" means: "{definition}".',
          'The definition "{definition}" belongs to "{label}".',
       ],
    },
@@ -497,25 +497,26 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       category: "english_language",
       requiredKeys: ["example"],
       prompts: [
-         'Which literary or grammatical term is demonstrated by the example: "{example}"?',
-         'What concept has this example: "{example}"?',
-         'Identify the grammatical rule or figure of speech illustrated here: "{example}"',
+         'Which literary or grammatical term is shown by: "{example}"?',
+         'What concept is illustrated by: "{example}"?',
+         'Identify the device or grammar term in: "{example}"',
          'Which term best fits the example: "{example}"?',
       ],
       explanations: [
          '"{example}" is a classic example of {label}.',
-         'The example "{example}" illustrates the concept of {label}.',
+         'The example "{example}" illustrates {label}.',
       ],
    },
    {
       id: "lang_antonym",
       category: "english_language",
       requiredKeys: ["antonym"],
+      answerKey: "antonym",
       prompts: [
-         'What is the direct antonym (opposite) of the word "{label}"?',
+         'What is the antonym (opposite) of "{label}"?',
          'Which word has the opposite meaning of "{label}"?',
-         'In vocabulary, what is the antonym of "{label}"?',
-         'Identify the antonym for the term "{label}":',
+         'In English vocabulary, what is the opposite of "{label}"?',
+         'Identify the antonym of "{label}":',
       ],
       explanations: [
          'The antonym of "{label}" is "{antonym}".',
@@ -526,25 +527,27 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "lang_synonym",
       category: "english_language",
       requiredKeys: ["synonym"],
+      answerKey: "synonym",
       prompts: [
-         'Which word is a direct synonym of "{label}"?',
-         'What is another word that shares the same meaning as "{label}"?',
-         'Identify the synonym of the term "{label}":',
-         'In English vocabulary, which of these is synonymous with "{label}"?',
+         'Which word is a synonym of "{label}"?',
+         'What word shares the same meaning as "{label}"?',
+         'Identify the closest synonym for "{label}":',
+         'Which option is synonymous with "{label}"?',
       ],
       explanations: [
          'A synonym of "{label}" is "{synonym}".',
-         '"{label}" shares its meaning with the synonym "{synonym}".',
+         '"{label}" shares its meaning with "{synonym}".',
       ],
    },
    {
       id: "lang_part_of_speech",
       category: "english_language",
       requiredKeys: ["part_of_speech"],
+      answerKey: "part_of_speech",
       prompts: [
          'What part of speech is the word "{label}"?',
-         'In English grammar, how is the word "{label}" classified?',
-         'Identify the grammatical classification (part of speech) for "{label}":',
+         'In English grammar, how is "{label}" classified?',
+         'Identify the part of speech for "{label}":',
          'Which part of speech best describes "{label}"?',
       ],
       explanations: [
@@ -556,14 +559,15 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "lang_origin",
       category: "english_language",
       requiredKeys: ["word_origin"],
+      answerKey: "word_origin",
       prompts: [
-         'What language is the word "{label}" derived from?',
-         'What is the etymological origin of the term "{label}"?',
-         'The word "{label}" originates from which ancient or modern language?',
-         'Identify the language origin of the vocabulary word "{label}":',
+         'Which language is the word "{label}" derived from?',
+         'What is the etymological origin of "{label}"?',
+         'The word "{label}" originates from which language?',
+         'Identify the language origin of "{label}":',
       ],
       explanations: [
-         '"{label}" originates from the {word_origin} language.',
+         '"{label}" originates from {word_origin}.',
          'The etymology of "{label}" traces back to {word_origin}.',
       ],
    },
@@ -571,56 +575,60 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "lang_idiom_meaning",
       category: "english_language",
       requiredKeys: ["idiom_meaning"],
+      answerKey: "idiom_meaning",
       prompts: [
-         'What is the actual meaning of the idiom "{label}"?',
-         'If someone uses the idiom "{label}", what do they mean?',
-         'Identify the figurative meaning of the phrase "{label}":',
-         'Which definition best explains the common idiom "{label}"?',
+         'What does the idiom "{label}" mean?',
+         'If someone says "{label}", what do they mean?',
+         'Identify the figurative meaning of "{label}":',
+         'Which meaning matches the idiom "{label}"?',
       ],
       explanations: [
          'The idiom "{label}" means "{idiom_meaning}".',
-         'Figuratively, "{label}" is used to describe "{idiom_meaning}".',
+         'Figuratively, "{label}" means "{idiom_meaning}".',
       ],
    },
    {
       id: "lang_confusion_reason",
       category: "english_language",
       requiredKeys: ["confusion_reason"],
+      answerKey: "confusion_reason",
       prompts: [
-         'Why are the words "{label}" commonly confused in English?',
-         'What is the primary source of confusion between "{label}"?',
-         'Identify the linguistic explanation for confusing "{label}":',
-         'What causes writers to frequently mix up "{label}"?',
+         'Why are "{label}" commonly confused in English?',
+         'What causes writers to mix up "{label}"?',
+         'What is the primary confusion between "{label}"?',
+         'Identify why "{label}" are often confused:',
       ],
       explanations: [
          '"{label}" are confused because: {confusion_reason}.',
-         'The confusion surrounding "{label}" arises from: {confusion_reason}.',
+         'The confusion around "{label}" arises because: {confusion_reason}.',
       ],
    },
    {
       id: "lang_plural_form",
       category: "english_language",
       requiredKeys: ["plural_form"],
+      answerKey: "plural_form",
       prompts: [
-         'What is the correct plural form of the word "{label}"?',
+         'What is the correct plural form of "{label}"?',
          'How do you write the plural of "{label}"?',
-         'Identify the plural version of "{label}":',
-         'In English grammar, which of these is the plural of "{label}"?',
+         'Identify the plural of "{label}":',
+         'Which of these is the plural of "{label}"?',
       ],
       explanations: [
          'The plural of "{label}" is "{plural_form}".',
-         'To make "{label}" plural, we write "{plural_form}".',
+         'To make "{label}" plural, write "{plural_form}".',
       ],
    },
    {
       id: "lang_derived_form",
       category: "english_language",
       requiredKeys: ["derived_form"],
+      answerKey: "derived_form",
       prompts: [
-         'What is the noun or adjective form derived from the verb "{label}"?',
-         'Which word is a direct derivation of "{label}"?',
+         'Which word is derived from "{label}"?',
+         'What form is directly derived from "{label}"?',
          'Identify the derived word form of "{label}":',
-         'In vocabulary building, which of these is derived from "{label}"?',
+         'Which option is a derivation of "{label}"?',
       ],
       explanations: [
          'The derived form of "{label}" is "{derived_form}".',
@@ -764,66 +772,6 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       explanations: [
          "The all-time top scorer of {label} is {all_time_top_scorer}.",
          "{all_time_top_scorer} has scored more goals for {label} than any other player.",
-      ],
-   },
-   {
-      id: "lang_idiom_meaning",
-      category: "english_language",
-      requiredKeys: ["idiom_meaning"],
-      prompts: [
-         'What is the actual meaning of the idiom "{label}"?',
-         'If someone uses the idiom "{label}", what do they mean?',
-         'Identify the figurative meaning of the phrase "{label}":',
-         'Which definition best explains the common idiom "{label}"?',
-      ],
-      explanations: [
-         'The idiom "{label}" means "{idiom_meaning}".',
-         'Figuratively, "{label}" is used to describe "{idiom_meaning}".',
-      ],
-   },
-   {
-      id: "lang_confusion_reason",
-      category: "english_language",
-      requiredKeys: ["confusion_reason"],
-      prompts: [
-         'Why are the words "{label}" commonly confused in English?',
-         'What is the primary source of confusion between "{label}"?',
-         'Identify the linguistic explanation for confusing "{label}":',
-         'What causes writers to frequently mix up "{label}"?',
-      ],
-      explanations: [
-         '"{label}" are confused because: {confusion_reason}.',
-         'The confusion surrounding "{label}" arises from: {confusion_reason}.',
-      ],
-   },
-   {
-      id: "lang_plural_form",
-      category: "english_language",
-      requiredKeys: ["plural_form"],
-      prompts: [
-         'What is the correct plural form of the word "{label}"?',
-         'How do you write the plural of "{label}"?',
-         'Identify the plural version of "{label}":',
-         'In English grammar, which of these is the plural of "{label}"?',
-      ],
-      explanations: [
-         'The plural of "{label}" is "{plural_form}".',
-         'To make "{label}" plural, we write "{plural_form}".',
-      ],
-   },
-   {
-      id: "lang_derived_form",
-      category: "english_language",
-      requiredKeys: ["derived_form"],
-      prompts: [
-         'What is the noun or adjective form derived from the verb "{label}"?',
-         'Which word is a direct derivation of "{label}"?',
-         'Identify the derived word form of "{label}":',
-         'In vocabulary building, which of these is derived from "{label}"?',
-      ],
-      explanations: [
-         'The derived form of "{label}" is "{derived_form}".',
-         '"{derived_form}" is directly derived from "{label}".',
       ],
    },
 
@@ -1317,9 +1265,12 @@ export function getRandomMatchingTemplate(
          ? customTemplates
          : QUESTION_TEMPLATES;
 
+   const normalizedCategory =
+      category === "english_fundamentals" ? "english_language" : category;
+
    const matches = templatesToUse.filter((t) => {
       // Check if it belongs to the category
-      if (t.category !== category) return false;
+      if (t.category !== category && t.category !== normalizedCategory) return false;
       // Check if the entity metadata contains all required keys
       const meta = entity.metadata || {};
       return t.requiredKeys.every((key) => {

@@ -124,6 +124,20 @@ export const generateWordUpQuestions = async (
    category: string,
    count: number = 7,
 ): Promise<WordUpQuestion[]> => {
+   if (category === "english_language" || category === "english_fundamentals") {
+      const [{ generateEnglishMatch }, { getRecentPrompts }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/english/engine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      const excludePrompts = getRecentPrompts(category);
+      return generateEnglishMatch(seed, count, {
+         category,
+         targetDifficulty: 3,
+         excludePrompts,
+      });
+   }
+
    const specificTypes: WordUpQuestion["type"][] = [
       "real_fake",
       "length",

@@ -696,6 +696,14 @@ export function useGameEngine(props: EngineProps) {
             }
 
             const dec = await decryptMatchQuestions(match);
+            if (match.category) {
+               void import("../../shared/questionHistoryService").then(({ recordPlayedQuestions }) => {
+                  recordPlayedQuestions(
+                     match.category,
+                     dec as Array<{ id?: unknown; entityId?: unknown; prompt?: unknown; conceptKey?: unknown }>,
+                  );
+               });
+            }
             await preloadMatchImages(dec);
             dispatch({ type: "SET_QUESTIONS", questions: dec });
 

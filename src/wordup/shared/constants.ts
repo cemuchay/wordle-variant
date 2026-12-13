@@ -20,7 +20,7 @@ export const CATEGORIES = [
    {
       id: "english_language",
       name: "English Language",
-      desc: "Vocabulary synonyms, grammar checks, spelling, and literary devices",
+      desc: "Sharpen your command of English across 16 rapid-fire disciplines — grammar, usage traps, spelling, word roots, prepositions, idioms, analogies, and literary craft.",
    },
    {
       id: "flag_bearer",

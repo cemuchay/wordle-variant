@@ -131,6 +131,23 @@ export const QUESTION_DURATION: Record<string, number> = {
    letter_add_remove: 10,
    reverse_wordle: 10,
    word_within: 10,
+   // Procedural English Language archetypes (strict 10s QuizUp pace)
+   english_grammar: 10,
+   english_tense: 10,
+   english_usage_trap: 10,
+   english_spelling: 10,
+   english_roots: 10,
+   english_vocab: 10,
+   english_plural: 10,
+   english_idiom: 10,
+   english_spot_error: 10,
+   english_punctuation: 10,
+   english_analogy: 10,
+   english_literary: 10,
+   english_preposition: 10,
+   english_word_class: 10,
+   english_sentence_craft: 10,
+   english_etymology: 10,
    /** Fallback duration for unknown question types. */
    default: 10,
 } as const;

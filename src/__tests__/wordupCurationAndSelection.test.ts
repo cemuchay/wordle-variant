@@ -157,13 +157,13 @@ describe("recentQuestions — client ring buffer for anti-repetition", () => {
       expect(normalizePromptKey("  What   is   HTTP? ")).toBe("what is http?");
       expect(normalizePromptKey("   ")).toBeNull();
 
-      const batch1 = Array.from({ length: 25 }, (_, i) => `Prompt ${i + 1}`);
-      const batch2 = Array.from({ length: 25 }, (_, i) => `  prompt   ${i + 21} `);
+      const batch1 = Array.from({ length: 50 }, (_, i) => `Prompt ${i + 1}`);
+      const batch2 = Array.from({ length: 50 }, (_, i) => `  prompt   ${i + 41} `);
       addRecentPrompts("computers", batch1);
       const after = addRecentPrompts("computers", batch2);
 
       expect(after).toHaveLength(MAX_RECENT_PROMPTS);
-      expect(after[0]).toBe("prompt 21");
+      expect(after[0]).toBe("prompt 41");
       expect(getRecentPrompts("computers")).toEqual(after);
       expect(localStorage.getItem(`${RECENT_PROMPTS_PREFIX}computers`)).not.toBeNull();
       expect(extractPromptKeys([{ prompt: "  Hello   World " }, { prompt: "" }])).toEqual(["hello world"]);

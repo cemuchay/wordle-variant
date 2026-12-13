@@ -11,10 +11,13 @@ import {
    getQuestionRequestContext,
    recordPlayedQuestions,
 } from "../wordup/shared/questionHistoryService";
+import { getWeakEnglishArchetypes } from "../wordup/shared/englishMasteryService";
 import {
+   extractConceptKeys,
    extractEntityIds,
    extractPromptKeys,
    extractQuestionIds,
+   getRecentConceptKeys,
    getRecentEntityIds,
    getRecentPrompts,
    getRecentQuestionIds,
@@ -30,6 +33,7 @@ export interface PrefetchedBotMatch {
    timestamp: number;
    totalRounds?: number;
    chosenEntityIds?: string[];
+   chosenConceptKeys?: string[];
    cacheVersion?: number;
 }
 
@@ -101,6 +105,7 @@ async function generateBotMatchData(
    category: string,
    extraExcludeIds: string[] = [],
    extraExcludeEntityIds: string[] = [],
+   extraExcludeConceptKeys: string[] = [],
 ): Promise<PrefetchedBotMatch> {
    const rawId = crypto.randomUUID();
    const matchId = `bot-match-${rawId}`;
@@ -108,16 +113,22 @@ async function generateBotMatchData(
    let encryptedQuestions: string;
    let encryptionKey: string;
    let chosenEntityIds: string[] = [];
+   let chosenConceptKeys: string[] = [];
 
    if (isProceduralCategory(category)) {
       const seed = `${rawId}-${category}`;
       try {
-         const { userId, excludeQuestionIds, excludeEntityIds } =
+         const { userId, excludeQuestionIds, excludeEntityIds, excludePrompts, excludeConceptKeys } =
             await getQuestionRequestContext(
                category,
                extraExcludeIds,
                extraExcludeEntityIds,
+               extraExcludeConceptKeys,
             );
+         const weakArchetypes =
+            category === "english_language" || category === "english_fundamentals"
+               ? getWeakEnglishArchetypes()
+               : [];
          const { data: edgeData } = await supabase.functions.invoke(
             "generate-match-questions",
             {
@@ -128,6 +139,9 @@ async function generateBotMatchData(
                   userId,
                   excludeQuestionIds,
                   excludeEntityIds,
+                  excludePrompts,
+                  excludeConceptKeys,
+                  ...(weakArchetypes.length > 0 ? { weakArchetypes } : {}),
                   isPrefetch: true,
                },
             },
@@ -143,6 +157,9 @@ async function generateBotMatchData(
             chosenEntityIds = Array.isArray(edgeData?.chosenEntityIds)
                ? edgeData.chosenEntityIds.filter(isQuestionUuid)
                : extractEntityIds(questions);
+            chosenConceptKeys = Array.isArray(edgeData?.chosenConceptKeys)
+               ? edgeData.chosenConceptKeys.filter((k: unknown): k is string => typeof k === "string" && k.length > 0)
+               : extractConceptKeys(questions);
          } else {
             questions = await generateWordUpQuestions(category);
             const fKey = generateSecretKey();
@@ -175,6 +192,7 @@ async function generateBotMatchData(
       timestamp: Date.now(),
       totalRounds: questions.length,
       chosenEntityIds,
+      chosenConceptKeys,
       cacheVersion: PREFETCH_CACHE_VERSION,
    };
 }
@@ -184,6 +202,7 @@ function hasOverlapWithRecent(
    recentQids: Set<string>,
    recentEids: Set<string>,
    recentPrompts: Set<string>,
+   recentConcepts: Set<string>,
 ): boolean {
    const qids = extractQuestionIds(item.questions as Array<{ id?: unknown }>);
    if (qids.some((id) => recentQids.has(id))) return true;
@@ -196,6 +215,12 @@ function hasOverlapWithRecent(
 
    const prompts = extractPromptKeys(item.questions as Array<{ prompt?: unknown }>);
    if (prompts.some((p) => recentPrompts.has(p))) return true;
+
+   const concepts = [
+      ...(item.chosenConceptKeys || []),
+      ...extractConceptKeys(item.questions as Array<{ conceptKey?: unknown }>),
+   ];
+   if (concepts.some((c) => recentConcepts.has(c))) return true;
 
    return false;
 }
@@ -216,6 +241,7 @@ export function getPrefetchedBotMatch(
    const recentQids = new Set(getRecentQuestionIds(category));
    const recentEids = new Set(getRecentEntityIds(category));
    const recentPrompts = new Set(getRecentPrompts(category));
+   const recentConcepts = new Set(getRecentConceptKeys(category));
 
    const nextList: PrefetchedBotMatch[] = [];
    let chosenItem: PrefetchedBotMatch | null = null;
@@ -224,7 +250,7 @@ export function getPrefetchedBotMatch(
    for (const item of list) {
       const rounds = item.totalRounds || item.questions.length;
       if (rounds === requiredRounds) {
-         if (!chosenItem && !hasOverlapWithRecent(item, recentQids, recentEids, recentPrompts)) {
+         if (!chosenItem && !hasOverlapWithRecent(item, recentQids, recentEids, recentPrompts, recentConcepts)) {
             chosenItem = item;
             dirty = true;
             continue;
@@ -258,8 +284,9 @@ export function getPrefetchedBotMatch(
    // and newly replenished prefetches never repeat them.
    recordPlayedQuestions(
       category,
-      chosenItem.questions as Array<{ id?: unknown; entityId?: unknown; prompt?: unknown }>,
+      chosenItem.questions as Array<{ id?: unknown; entityId?: unknown; prompt?: unknown; conceptKey?: unknown }>,
       chosenItem.chosenEntityIds || [],
+      chosenItem.chosenConceptKeys || [],
    );
 
    if (requiredRounds === 7) {
@@ -304,11 +331,20 @@ export function prefetchBotMatchInBackground(
                   ]),
                ),
             );
+            const queuedConceptKeys = Array.from(
+               new Set(
+                  list.flatMap((m) => [
+                     ...(m.chosenConceptKeys || []),
+                     ...extractConceptKeys(m.questions as Array<{ conceptKey?: unknown }>),
+                  ]),
+               ),
+            );
 
             const matchData = await generateBotMatchData(
                category,
                queuedQuestionIds,
                queuedEntityIds,
+               queuedConceptKeys,
             );
 
             // Re-read cache to avoid race conditions during async fetch

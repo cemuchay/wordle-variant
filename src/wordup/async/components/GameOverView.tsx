@@ -1,12 +1,26 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Award } from "lucide-react";
+import { Award, Bookmark } from "lucide-react";
 import { useAsyncStore } from "../store/useAsyncStore";
 import { BOT_PROFILES } from "../../../utils/wordupQuestionGenerator";
 import { getCachedFlagUrl } from "../../../utils/wordupQuestionPostProcessor";
 import { WordUpAvatar } from "../../shared/WordUpAvatar";
 import { useApp } from "../../../context/AppContext";
 import { calculateMatchRewards } from "../../shared/xpCalculator";
+import EnglishPromptRenderer from "../../shared/EnglishPromptRenderer";
+import {
+   formatQuestionTypeBadge,
+   getQuestionBadgeToneClass,
+   isEnglishQuestion,
+} from "../../shared/questionDisplay";
+import {
+   buildEnglishRuleKey,
+   computeMatchDomainBreakdown,
+   loadLocalSavedRules,
+   recordEnglishMatchPerformance,
+   toggleSavedEnglishRule,
+} from "../../shared/englishMasteryService";
 
 interface GameOverViewProps {
    matchData: any;
@@ -19,9 +33,40 @@ export const GameOverView = ({
    setView,
    role,
 }: GameOverViewProps) => {
+   const [breakdownFilter, setBreakdownFilter] = useState<"all" | "missed">("all");
+   const [savedRuleKeys, setSavedRuleKeys] = useState<Set<string>>(
+      () => new Set(loadLocalSavedRules().map((r) => r.ruleKey)),
+   );
    const questions = useAsyncStore((s) => s.questions);
    const { profile: myProfile } = useApp();
    const opponentStats = useAsyncStore((s) => s.opponentStats);
+
+   const isP1 = role === "player1";
+   const isEnglishMatch = useMemo(
+      () =>
+         matchData?.category === "english_language" ||
+         matchData?.category === "english_fundamentals" ||
+         Boolean(questions?.some((q: any) => isEnglishQuestion(q, matchData?.category))),
+      [matchData?.category, questions],
+   );
+   const myAnswersList = useMemo(
+      () => (isP1 ? matchData?.p1_answers : matchData?.p2_answers) || [],
+      [isP1, matchData?.p1_answers, matchData?.p2_answers],
+   );
+   const domainBreakdown = useMemo(
+      () => (isEnglishMatch ? computeMatchDomainBreakdown(questions, myAnswersList) : []),
+      [isEnglishMatch, questions, myAnswersList],
+   );
+
+   useEffect(() => {
+      if (!matchData || !questions || questions.length === 0 || !isEnglishMatch) return;
+      recordEnglishMatchPerformance(
+         matchData.id,
+         matchData.category,
+         questions,
+         myAnswersList,
+      );
+   }, [matchData, questions, isEnglishMatch, myAnswersList]);
 
    if (!matchData) return null;
 
@@ -29,7 +74,6 @@ export const GameOverView = ({
    const myAvatarUrl = myProfile?.avatar_url || (guestId ? `https://api.dicebear.com/7.x/bottts/svg?seed=${guestId}` : undefined);
    const myUsername = myProfile?.username || localStorage.getItem("wordle_anon_username") || "You";
 
-   const isP1 = role === "player1";
    const oppProfileFromMatch = isP1 ? matchData.player2 : matchData.player1;
    const opponentAvatarUrl = opponentStats?.avatar_url ?? oppProfileFromMatch?.avatar_url ?? undefined;
 
@@ -148,26 +192,102 @@ export const GameOverView = ({
          </div>
 
          {/* Round Breakdown */}
-         {questions && questions.length > 0 && (
+         {questions && questions.length > 0 && (() => {
+            const missedCount = questions.reduce((acc: number, _q: any, idx: number) => {
+               const myAns = myAnswersList.find((a: any) => a?.question_idx === idx) ?? myAnswersList[idx];
+               return myAns?.correct ? acc : acc + 1;
+            }, 0);
+            const visibleRounds = questions
+               .map((q: any, idx: number) => ({ q, idx }))
+               .filter(({ idx }: { idx: number }) => {
+                  if (breakdownFilter === "all") return true;
+                  const myAns = myAnswersList.find((a: any) => a?.question_idx === idx) ?? myAnswersList[idx];
+                  return !myAns?.correct;
+               });
+
+            return (
             <div className="space-y-4 bg-white/5 border border-white/10 rounded-2xl p-4 mt-2">
-               <h3 className="text-xs text-white/60 tracking-wider border-b border-white/10 pb-2 text-left font-black uppercase">
-                  Round Breakdown
-               </h3>
+               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
+                  <h3 className="text-xs text-white/60 tracking-wider text-left font-black uppercase">
+                     Round Breakdown
+                  </h3>
+                  {isEnglishMatch && (
+                     <div className="flex items-center gap-1.5">
+                        <button
+                           type="button"
+                           onClick={() => setBreakdownFilter("all")}
+                           className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors ${
+                              breakdownFilter === "all"
+                                 ? "bg-white/15 text-white border border-white/20"
+                                 : "bg-white/5 text-white/50 hover:text-white/80"
+                           }`}
+                        >
+                           All ({questions.length})
+                        </button>
+                        <button
+                           type="button"
+                           onClick={() => setBreakdownFilter("missed")}
+                           className={`px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider cursor-pointer transition-colors ${
+                              breakdownFilter === "missed"
+                                 ? "bg-amber-500/20 text-amber-300 border border-amber-400/40"
+                                 : "bg-white/5 text-white/50 hover:text-white/80"
+                           }`}
+                        >
+                           Missed ({missedCount})
+                        </button>
+                     </div>
+                  )}
+               </div>
+
+               {isEnglishMatch && domainBreakdown.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                     {domainBreakdown.map((d) => (
+                        <div
+                           key={d.id}
+                           className="bg-black/25 border border-white/10 rounded-xl px-2.5 py-1.5 flex items-center justify-between text-[10px]"
+                        >
+                           <span className={`font-black uppercase tracking-wider ${d.textClass}`}>
+                              {d.label}
+                           </span>
+                           <span className="font-black text-white">
+                              {d.correct}/{d.total}
+                           </span>
+                        </div>
+                     ))}
+                  </div>
+               )}
+
+               {visibleRounds.length === 0 ? (
+                  <p className="text-xs text-green-400 font-bold text-center py-3">
+                     Flawless match — zero missed questions!
+                  </p>
+               ) : (
                <div className="divide-y divide-white/5">
-                  {questions.map((q: any, idx: number) => {
+                  {visibleRounds.map(({ q, idx }: { q: any; idx: number }) => {
                      const p1Ans = matchData.p1_answers?.find((a: any) => a.question_idx === idx);
                      const p2Ans = matchData.p2_answers?.find((a: any) => a.question_idx === idx);
 
                      const myAns = isP1 ? p1Ans : p2Ans;
                      const oppAns = isP1 ? p2Ans : p1Ans;
+                     const isEnglishQ = isEnglishQuestion(q, matchData?.category);
+                     const ruleKey = buildEnglishRuleKey(q);
+                     const isSaved = savedRuleKeys.has(ruleKey);
 
                      return (
                         <div key={idx} className="py-3 first:pt-0 last:pb-0 space-y-2 text-left">
-                           <div className="flex justify-between items-baseline">
+                           <div className="flex justify-between items-baseline gap-2">
                               <span className="text-[10px] font-black text-[#E85151] uppercase">Round {idx + 1}</span>
-                              <span className="text-[9px] text-white/40 font-bold uppercase">{q.type.replace("_", " ")}</span>
+                              <span className={`text-[9px] font-black uppercase tracking-wider ${getQuestionBadgeToneClass(q.type)}`}>
+                                 {formatQuestionTypeBadge(q.type)}
+                              </span>
                            </div>
-                           <p className="text-xs font-bold text-white leading-relaxed">{q.prompt}</p>
+                           <div className="text-xs font-bold text-white leading-relaxed">
+                              {isEnglishQ ? (
+                                 <EnglishPromptRenderer prompt={q.prompt} revealAnswer={q.answer} compact />
+                              ) : (
+                                 <p>{q.prompt}</p>
+                              )}
+                           </div>
                            {q.subPrompt && (
                               <p className="text-[10px] text-white/60 bg-white/5 px-2 py-0.5 rounded inline-block">
                                  {q.subPrompt}
@@ -205,9 +325,32 @@ export const GameOverView = ({
                                  ))}
                               </div>
                            )}
-                           <p className="text-[10px] text-white/40 mt-1">
-                              Correct Answer: <span className="text-green-500 font-extrabold">{q.answer}</span>
-                           </p>
+                           <div className="flex items-center justify-between gap-2 mt-1">
+                              <p className="text-[10px] text-white/40">
+                                 Correct Answer: <span className="text-green-500 font-extrabold">{q.answer}</span>
+                              </p>
+                              {isEnglishQ && q.explanation && (
+                                 <button
+                                    type="button"
+                                    onClick={() => {
+                                       const res = toggleSavedEnglishRule(
+                                          q,
+                                          matchData?.category || "english_language",
+                                          myProfile?.id,
+                                       );
+                                       setSavedRuleKeys(new Set(res.rules.map((r) => r.ruleKey)));
+                                    }}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase tracking-wider border transition-colors cursor-pointer ${
+                                       isSaved
+                                          ? "bg-amber-500/20 border-amber-400/50 text-amber-300"
+                                          : "bg-white/5 border-white/10 text-white/55 hover:text-white hover:bg-white/10"
+                                    }`}
+                                 >
+                                    <Bookmark size={10} className={isSaved ? "fill-amber-300" : ""} />
+                                    <span>{isSaved ? "Saved" : "Save Rule"}</span>
+                                 </button>
+                              )}
+                           </div>
                            {q.explanation && (
                               <p className="text-[10px] text-white/80 bg-white/5 px-2 py-1 rounded italic mt-1 leading-relaxed">
                                  💡 {q.explanation}
@@ -233,8 +376,10 @@ export const GameOverView = ({
                      );
                   })}
                </div>
+               )}
             </div>
-         )}
+            );
+         })()}
       </motion.div>
    );
 };

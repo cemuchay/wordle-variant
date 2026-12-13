@@ -52,6 +52,7 @@
     "packageJson": {
       "dependencies": [
         "npm:@eslint/js@^10.0.1",
+        "npm:@faker-js/faker@^10.6.0",
         "npm:@playwright/test@^1.61.1",
         "npm:@supabase/supabase-js@^2.104.1",
         "npm:@tailwindcss/vite@^4.2.4",

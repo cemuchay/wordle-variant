@@ -13,7 +13,10 @@ export const RECENT_EIDS_PREFIX = "wordup_recent_eids_";
 export const MAX_RECENT_EIDS = 40;
 
 export const RECENT_PROMPTS_PREFIX = "wordup_recent_prompts_";
-export const MAX_RECENT_PROMPTS = 40;
+export const MAX_RECENT_PROMPTS = 80;
+
+export const RECENT_CONCEPTS_PREFIX = "wordup_recent_concepts_";
+export const MAX_RECENT_CONCEPTS = 100;
 
 const UUID_RX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -117,5 +120,33 @@ export function addRecentPrompts(category: string, prompts: unknown[]): string[]
 export function extractPromptKeys(questions: Array<{ prompt?: unknown }> | null | undefined): string[] {
    return (questions || [])
       .map((q) => normalizePromptKey(q?.prompt))
+      .filter((k): k is string => k !== null);
+}
+
+export function normalizeConceptKey(key: unknown): string | null {
+   if (typeof key !== "string") return null;
+   const normalized = key.trim().toLowerCase();
+   return normalized.length > 0 && normalized.length <= 120 ? normalized : null;
+}
+
+export function getRecentConceptKeys(category: string): string[] {
+   return getRingBuffer(RECENT_CONCEPTS_PREFIX, category, isNonEmptyString);
+}
+
+export function addRecentConceptKeys(category: string, keys: unknown[]): string[] {
+   const fresh = keys.map(normalizeConceptKey).filter((k): k is string => k !== null);
+   return addToRingBuffer(
+      RECENT_CONCEPTS_PREFIX,
+      category,
+      fresh,
+      MAX_RECENT_CONCEPTS,
+      isNonEmptyString,
+   );
+}
+
+/** Extracts procedural concept keys from generated questions. */
+export function extractConceptKeys(questions: Array<{ conceptKey?: unknown }> | null | undefined): string[] {
+   return (questions || [])
+      .map((q) => normalizeConceptKey(q?.conceptKey))
       .filter((k): k is string => k !== null);
 }

@@ -235,6 +235,23 @@ export function simulatePersonalityBotResponse(
    if (hasVeryLongOptions) promptOffset += 0.65;
    else if (hasLongOptions) promptOffset += 0.32;
 
+   // Archetype-aware reading speed calibration for English Language questions
+   const qType = String(question?.type || "");
+   if (
+      qType === "english_spot_error" ||
+      qType === "english_punctuation" ||
+      qType === "english_sentence_craft" ||
+      qType === "english_literary"
+   ) {
+      promptOffset += 0.38;
+   } else if (
+      qType === "english_spelling" ||
+      qType === "english_plural" ||
+      qType === "english_preposition"
+   ) {
+      promptOffset = Math.max(0, promptOffset - 0.12);
+   }
+
    // Realistic chance the bot runs out of time completely (especially on long questions or long options)
    let timeoutChance = 0.025;
    if (isVeryLongQuestion && hasVeryLongOptions) timeoutChance = 0.15;
