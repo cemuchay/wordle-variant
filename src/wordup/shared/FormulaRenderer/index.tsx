@@ -241,10 +241,12 @@ function renderMathNodes(nodes: MathNode[], keyPrefix: string): React.ReactNode 
 
 /**
  * Pure-React chemical/scientific inline formatter for un-delimited strings
- * (e.g., H2O -> H₂O, Ca2+ -> Ca²⁺, CO2 -> CO₂) in Chemistry & Physics categories.
+ * (e.g., H2O -> H₂O, Ca2+ -> Ca²⁺, SO4^2- -> SO₄²⁻, NH4+ -> NH₄⁺, Fe(NO3)3 -> Fe(NO₃)₃)
+ * in Chemistry & Physics categories.
  */
 function renderChemicalText(part: string, keyPrefix: string): React.ReactNode {
-   const tokenRe = /([A-Z][a-z]?)(\d+)?([+\-\u2212])?(?=\s|$|[^a-zA-Z0-9]|(?=[A-Z]))|(_\{[^}]+\})|(\^\{[^}]+\})/g;
+   const tokenRe =
+      /(\)\d+)|([A-Z][a-z]?)(\d+)?(?:\^(\d*[+\-\u2212]))?([+\-\u2212])?(?=\s|$|[^a-zA-Z0-9]|(?=[A-Z]))|(_\{[^}]+\})|(\^\{[^}]+\})/g;
    const out: React.ReactNode[] = [];
    let lastIdx = 0;
    let m: RegExpExecArray | null;
@@ -255,9 +257,15 @@ function renderChemicalText(part: string, keyPrefix: string): React.ReactNode {
          tokenRe.lastIndex++;
          continue;
       }
-      const [full, elem, digits, charge, braceSub, braceSup] = m;
+      const [full, parenSub, elem, digits, caretCharge, inlineCharge, braceSub, braceSup] = m;
       // Only format if there is actually a subscript/superscript/charge to render
-      if (!digits && !charge && !braceSub && !braceSup) continue;
+      if (!parenSub && !digits && !caretCharge && !inlineCharge && !braceSub && !braceSup) continue;
+
+      // Avoid mangling plain hyphenated English words like "A-level" or "X-ray"
+      if (elem && !digits && !caretCharge && inlineCharge === "-") {
+         const nextChar = part[m.index + full.length] || "";
+         if (/[a-zA-Z]/.test(nextChar)) continue;
+      }
 
       if (m.index > lastIdx) {
          out.push(
@@ -267,7 +275,14 @@ function renderChemicalText(part: string, keyPrefix: string): React.ReactNode {
          );
       }
 
-      if (braceSub) {
+      if (parenSub) {
+         out.push(
+            <React.Fragment key={`${keyPrefix}-ps-${tIdx++}`}>
+               )
+               <sub className="text-[0.72em]">{parenSub.slice(1)}</sub>
+            </React.Fragment>,
+         );
+      } else if (braceSub) {
          out.push(
             <sub key={`${keyPrefix}-bs-${tIdx++}`} className="text-[0.75em]">
                {braceSub.slice(2, -1)}
@@ -280,17 +295,40 @@ function renderChemicalText(part: string, keyPrefix: string): React.ReactNode {
             </sup>,
          );
       } else if (elem) {
-         const sign = charge === "-" || charge === "\u2212" ? "−" : charge || "";
-         if (charge) {
+         if (caretCharge) {
+            const normCharge = caretCharge.replace(/-/g, "−");
             out.push(
-               <React.Fragment key={`${keyPrefix}-c-${tIdx++}`}>
+               <React.Fragment key={`${keyPrefix}-cc-${tIdx++}`}>
                   {elem}
-                  <sup className="text-[0.72em]">
-                     {digits || ""}
-                     {sign}
-                  </sup>
+                  {digits && <sub className="text-[0.72em]">{digits}</sub>}
+                  <sup className="text-[0.72em]">{normCharge}</sup>
                </React.Fragment>,
             );
+         } else if (inlineCharge) {
+            const sign = inlineCharge === "-" || inlineCharge === "\u2212" ? "−" : inlineCharge;
+            // Distinguish `NH4+` (subscript 4 + superscript +) from `Ca2+` (superscript 2+):
+            // If preceded directly by another element (polyatomic like NH4+, H3O+), digits belong to subscript.
+            const prevChar = m.index > 0 ? part[m.index - 1] : "";
+            const isPolyatomicTail = /[A-Za-z)]/.test(prevChar) && Boolean(digits);
+            if (isPolyatomicTail) {
+               out.push(
+                  <React.Fragment key={`${keyPrefix}-pc-${tIdx++}`}>
+                     {elem}
+                     <sub className="text-[0.72em]">{digits}</sub>
+                     <sup className="text-[0.72em]">{sign}</sup>
+                  </React.Fragment>,
+               );
+            } else {
+               out.push(
+                  <React.Fragment key={`${keyPrefix}-c-${tIdx++}`}>
+                     {elem}
+                     <sup className="text-[0.72em]">
+                        {digits || ""}
+                        {sign}
+                     </sup>
+                  </React.Fragment>,
+               );
+            }
          } else {
             out.push(
                <React.Fragment key={`${keyPrefix}-e-${tIdx++}`}>

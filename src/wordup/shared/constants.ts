@@ -36,7 +36,7 @@ export const CATEGORIES = [
    {
       id: "chemistry",
       name: "Chemistry",
-      desc: "Questions about chemistry and chemical elements",
+      desc: "Master elements, stoichiometry, balancing equations, pH, redox, VSEPR molecular geometry, organic functional groups, and lab tests across 12 rapid-fire disciplines.",
    },
    {
       id: "football",
@@ -63,7 +63,7 @@ export const CATEGORIES = [
    {
       id: "physics",
       name: "Physics",
-      desc: "simple Physics Calculations",
+      desc: "Conquer kinematics, Newton's laws, energy, gravity, fluids, thermodynamics, waves, optics, circuits, E&M fields, SI units, and quantum physics under a 10-second clock.",
    },
    {
       id: "global-politics",

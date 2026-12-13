@@ -264,6 +264,14 @@ export const CATEGORY_STYLE_MAP: Record<
       gradient: "from-emerald-950/40 via-emerald-900/20 to-slate-950/40",
       glow: "shadow-[0_0_20px_rgba(16,185,129,0.15)]",
       border: "border-emerald-500/50 text-emerald-400",
+      svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6.5L4.5 18.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9.5V3"/><path d="M7 15h10"/></svg>`,
+   },
+   physics: {
+      emoji: "⚛️",
+      gradient: "from-cyan-950/40 via-sky-900/20 to-slate-950/40",
+      glow: "shadow-[0_0_20px_rgba(6,182,212,0.18)]",
+      border: "border-cyan-500/50 text-cyan-400",
+      svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.5" fill="currentColor"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(30 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(-30 12 12)"/><ellipse cx="12" cy="12" rx="9" ry="3.8" transform="rotate(90 12 12)"/></svg>`,
    },
    football: {
       emoji: "⚽",

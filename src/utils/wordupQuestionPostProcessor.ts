@@ -18,6 +18,9 @@ export const getFallbackFlagUrl = (code: string) =>
  */
 export function getCachedFlagUrl(code: string): string {
    if (!code) return "";
+   if (code.startsWith("logo:") || code.startsWith("data:")) {
+      return code;
+   }
    if (code.startsWith("http://") || code.startsWith("https://")) {
       return code;
    }
@@ -122,7 +125,7 @@ export async function preloadMatchImages(
    const generalUrls = new Set<string>();
 
    for (const q of questions) {
-      if (q.imageUrl) {
+      if (q.imageUrl && !q.imageUrl.startsWith("logo:") && !q.imageUrl.startsWith("data:")) {
          if (q.imageUrl.length === 2) {
             flagCodes.add(q.imageUrl.toLowerCase());
          } else {
@@ -136,7 +139,7 @@ export async function preloadMatchImages(
       }
       if (q.imageUrls) {
          for (const entry of q.imageUrls) {
-            if (entry) {
+            if (entry && !entry.startsWith("logo:") && !entry.startsWith("data:")) {
                if (entry.length === 2) {
                   flagCodes.add(entry.toLowerCase());
                } else {

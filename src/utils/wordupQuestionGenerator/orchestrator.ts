@@ -161,6 +161,34 @@ export const generateWordUpQuestions = async (
       });
    }
 
+   if (category === "chemistry" || category === "element_arena" || category === "periodic_table") {
+      const [{ generateChemistryMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/chemistry/engine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateChemistryMatch(seed, count, {
+         category: "chemistry",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
+   if (category === "physics") {
+      const [{ generatePhysicsMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/physics/engine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generatePhysicsMatch(seed, count, {
+         category: "physics",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
    const specificTypes: WordUpQuestion["type"][] = [
       "real_fake",
       "length",

@@ -49,6 +49,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "phys_constant",
       category: "physics",
       requiredKeys: ["constant_value", "symbol"],
+      answerKey: "constant_value",
       prompts: [
          "What is the approximate numerical value of the physics constant '{label}' ({symbol})?",
          "Which value represents the physical constant '{label}' (denoted by {symbol})?",
@@ -64,6 +65,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "phys_discovered",
       category: "physics",
       requiredKeys: ["discovered_by", "discovery_year"],
+      answerKey: "discovered_by",
       prompts: [
          "Who discovered or formulated the concept of {label} in {discovery_year}?",
          "Which physicist is credited with the discovery of {label} in the year {discovery_year}?",
@@ -95,10 +97,8 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       category: "physics",
       requiredKeys: ["primary_use", "field"],
       prompts: [
-         "In the field of {field}, what is the primary application of {label}?",
          "Which concept is widely used in {field} for the purpose of {primary_use}?",
-         "What is {label} primarily utilized for within the domain of {field}?",
-         "Within {field}, which physical system or tool is used for {primary_use}?",
+         "Within {field}, which physical system or principle is used for {primary_use}?",
       ],
       explanations: [
          "In {field}, {label} is primarily used for {primary_use}.",
@@ -124,6 +124,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "phys_instrument",
       category: "physics",
       requiredKeys: ["measured_by"],
+      answerKey: "measured_by",
       prompts: [
          "Which scientific instrument is used to measure {label}?",
          "If a scientist wants to measure {label}, which device should they use?",
@@ -188,11 +189,10 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "chem_group_block",
       category: "chemistry",
       requiredKeys: ["group", "block"],
+      answerKey: "group",
       prompts: [
-         "In which periodic group and orbital block is the element {label} located?",
-         "What is the periodic table group and block classification for {label}?",
-         "The element {label} belongs to which group and orbital block?",
-         "Identify the group and block coordinates of {label} on the periodic table:",
+         "In which periodic table group is the element {label} ({block}-block) located?",
+         "What is the periodic table group for the {block}-block element {label}?",
       ],
       explanations: [
          "{label} is located in group {group} and belongs to the '{block}' block.",
@@ -203,11 +203,10 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "chem_discovered",
       category: "chemistry",
       requiredKeys: ["discovered_by", "discovery_year"],
+      answerKey: "discovered_by",
       prompts: [
          "Which chemist is credited with discovering the element {label} in the year {discovery_year}?",
          "Who discovered {label} in {discovery_year}?",
-         "In what year did {discovered_by} discover the chemical element {label}?",
-         "The element {label} was first discovered by {discovered_by} in which year?",
       ],
       explanations: [
          "{label} was discovered by {discovered_by} in {discovery_year}.",
@@ -219,9 +218,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       category: "chemistry",
       requiredKeys: ["named_after"],
       prompts: [
-         "What or who was the chemical element {label} named after?",
-         "The name of the element {label} is derived from which source?",
-         "Which element gets its name from {named_after}?",
+         "Which chemical element gets its name from {named_after}?",
          "Originating from '{named_after}', which chemical element's name is this?",
       ],
       explanations: [
@@ -249,10 +246,8 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       category: "chemistry",
       requiredKeys: ["primary_use"],
       prompts: [
-         "What is the primary industrial or commercial use of the element {label}?",
          "Which chemical element is widely used in applications like {primary_use}?",
-         "In manufacturing and technology, what is the element {label} majorly utilized for?",
-         "For which of the following applications ({primary_use}) is {label} commonly used?",
+         "Which element has its primary industrial use in {primary_use}?",
       ],
       explanations: [
          "{label} is primarily used for {primary_use}.",
@@ -278,11 +273,10 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "chem_category",
       category: "chemistry",
       requiredKeys: ["chemical_category", "state"],
+      answerKey: "chemical_category",
       prompts: [
-         "What is the chemical category of {label}, which exists as a {state} at room temperature?",
-         "How is {label} classified in chemical categories (existing as a {state})?",
-         "Identify the chemical family and room-temperature state of {label}:",
-         "Is {label} classified as a {chemical_category} (state: {state})?",
+         "What is the chemical family of {label}, which exists as a {state} at room temperature?",
+         "How is {label} classified in chemical families (existing as a {state})?",
       ],
       explanations: [
          "{label} is classified as a {chemical_category} and is a {state} at room temperature.",
@@ -293,6 +287,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       id: "chem_valence",
       category: "chemistry",
       requiredKeys: ["valence_electrons"],
+      answerKey: "valence_electrons",
       prompts: [
          "How many valence electrons are present in an atom of {label}?",
          "What is the number of outer shell (valence) electrons in the element {label}?",

@@ -14,6 +14,10 @@ import {
 import { getWeakEnglishArchetypes } from "../wordup/shared/englishMasteryService";
 import { getWeakMathArchetypes } from "../wordup/shared/mathMasteryService";
 import {
+   getWeakTopicArchetypes,
+   isRegisteredMasteryTopic,
+} from "../wordup/shared/topicMasteryService";
+import {
    extractConceptKeys,
    extractEntityIds,
    extractPromptKeys,
@@ -131,7 +135,9 @@ async function generateBotMatchData(
                ? getWeakEnglishArchetypes()
                : category === "maths" || category === "advanced_maths" || category === "math_fundamentals"
                  ? getWeakMathArchetypes(category)
-                 : [];
+                 : isRegisteredMasteryTopic(category)
+                   ? getWeakTopicArchetypes(category)
+                   : [];
          const { data: edgeData } = await supabase.functions.invoke(
             "generate-match-questions",
             {

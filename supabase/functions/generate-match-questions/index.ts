@@ -16,6 +16,7 @@ import { formatQuestionPrompt, cleanVal } from "./promptFormatter.ts";
 import { generateMathsQuestion } from "./maths.ts";
 import { generateEnglishQuestion } from "./english.ts";
 import { generatePhysicsQuestion } from "./physics.ts";
+import { generateChemistryQuestion } from "./chemistry.ts";
 import { getRandomMatchingTemplate, FAKE_BIBLE_BOOKS } from "./templates.ts";
 import {
    buildLowPoolFallbackQuestion,
@@ -1252,8 +1253,17 @@ serve(async (req) => {
         const config = await fetchQuestionConfigFromDB(category, supabaseClient);
         const isMathCategory =
            category === "maths" || category === "advanced_maths" || category === "math_fundamentals";
+        const isChemistryCategory =
+           category === "chemistry" || category === "element_arena" || category === "periodic_table";
+        const isPhysicsCategoryTop = category === "physics";
+        const isDedicatedProceduralCategory =
+           category === "english_language" ||
+           category === "english_fundamentals" ||
+           isMathCategory ||
+           isChemistryCategory ||
+           isPhysicsCategoryTop;
         const skipUnusedEntityFetch =
-           (category === "english_language" || isMathCategory) && config.proceduralWeight >= 1.0;
+           isDedicatedProceduralCategory && config.proceduralWeight >= 1.0;
 
         // ── Entity fetch: unseen-first with progressive widening ──
         const COMFORT_LIMIT = 80;
@@ -1667,6 +1677,9 @@ serve(async (req) => {
       let mathSliceUsedArchetypes = new Set<string>();
       let mathLastArchetype: string | null = null;
       const mathUsedConceptKeys = new Set<string>();
+      let directorSliceUsedArchetypes = new Set<string>();
+      let directorLastArchetype: string | null = null;
+      const directorUsedConceptKeys = new Set<string>();
 
       const isSoloOrBotMatch =
          isPrefetch || !existing || Boolean(existing.is_bot_match) || playerIds.length <= 1;
@@ -1676,6 +1689,7 @@ serve(async (req) => {
          if (i > 0 && i % 7 === 0) {
             englishSliceUsedArchetypes = new Set<string>();
             mathSliceUsedArchetypes = new Set<string>();
+            directorSliceUsedArchetypes = new Set<string>();
          }
          const attempts = 5;
          let q: any = null;
@@ -1691,10 +1705,10 @@ serve(async (req) => {
                 category === "english_language" || category === "english_fundamentals";
              const baseWeave =
                 config.handcraftedWeaveProbability ??
-                (isEnglishCategory || isMathCategory ? 0.2 : 0.4);
-             // Keep English and Mathematics primarily powered by their procedural Match Directors
+                (isDedicatedProceduralCategory ? 0.15 : 0.4);
+             // Keep dedicated QuizUp procedural topics powered by their Match Directors
              // while weaving tiered showcase handcrafted gems cleanly (~15-20% cap).
-             const weaveProb = isEnglishCategory || isMathCategory
+             const weaveProb = isDedicatedProceduralCategory
                 ? Math.min(baseWeave, 0.25)
                 : baseWeave * (1.5 - targetDifficulty * 0.15);
 
@@ -1842,19 +1856,51 @@ serve(async (req) => {
                      );
                   }
                   hqChosen = null;
-               } else if (category === "physics") {
+               } else if (isPhysicsCategoryTop || isChemistryCategory) {
+                  const combinedExcludePrompts = new Set<string>([
+                     ...clientExcludePromptSet,
+                     ...generatedPrompts,
+                  ]);
+                  const directorContext = {
+                     targetDifficulty,
+                     roundIndex: i,
+                     totalRounds: targetQuestionCount,
+                     category,
+                     usedArchetypes: directorSliceUsedArchetypes,
+                     lastArchetype: directorLastArchetype,
+                     usedConceptKeys: directorUsedConceptKeys,
+                     excludePrompts: combinedExcludePrompts,
+                     excludeConceptKeys: clientExcludeConceptSet,
+                     weakArchetypes: effectiveWeakArchetypes,
+                  };
                   chosenEntity = matchSeenCount < MATCH_SEEN_CAP
                      ? (entityList.length > 0 ? getNextUnseenEntity() || getNextEntity() : null)
                      : (entityList.length > 0 ? getNextEntity() : null);
-                  q = generatePhysicsQuestion(
-                     roundSeed,
-                     chosenEntity,
-                     entityList,
-                     roundRng,
-                     variant,
-                     config.proceduralWeight,
-                  );
-                  if (!q && chosenEntity) {
+                  q = isChemistryCategory
+                     ? generateChemistryQuestion(
+                          roundSeed,
+                          chosenEntity,
+                          entityList,
+                          roundRng,
+                          variant,
+                          config.proceduralWeight,
+                          directorContext,
+                       )
+                     : generatePhysicsQuestion(
+                          roundSeed,
+                          chosenEntity,
+                          entityList,
+                          roundRng,
+                          variant,
+                          config.proceduralWeight,
+                          directorContext,
+                       );
+                  if (q) {
+                     if (chosenEntity?.id) {
+                        usedIds.delete(chosenEntity.id);
+                     }
+                     chosenEntity = null;
+                  } else if (chosenEntity) {
                      q = generateQuestion(
                         roundSeed,
                         chosenEntity,
@@ -1990,7 +2036,7 @@ serve(async (req) => {
                // Allow duplicates only if we run out of unique entities to prevent infinite loops
                 if (
                    !generatedPrompts.has(promptDedupKey) ||
-                   (!isEnglishCategory && !isMathCategory && shuffledEntities.length <= questions.length)
+                   (!isDedicatedProceduralCategory && shuffledEntities.length <= questions.length)
                 ) {
                    generatedPrompts.add(promptDedupKey);
                    if (q.type && String(q.type).startsWith("english_")) {
@@ -2001,9 +2047,22 @@ serve(async (req) => {
                       mathSliceUsedArchetypes.add(q.type);
                       mathLastArchetype = q.type;
                    }
+                   if (
+                      q.type &&
+                      (String(q.type).startsWith("chem_") ||
+                         String(q.type).startsWith("phys_") ||
+                         String(q.type).startsWith("logo_") ||
+                         String(q.type).startsWith("cs_") ||
+                         String(q.type).startsWith("myth_") ||
+                         String(q.type).startsWith("anat_"))
+                   ) {
+                      directorSliceUsedArchetypes.add(q.type);
+                      directorLastArchetype = q.type;
+                   }
                    if (q.conceptKey) {
                       englishUsedConceptKeys.add(String(q.conceptKey));
                       mathUsedConceptKeys.add(String(q.conceptKey));
+                      directorUsedConceptKeys.add(String(q.conceptKey));
                    }
                    if (chosenEntity) {
                       if (chosenEntity.id && UUID_RX.test(chosenEntity.id) && !q.entityId) {

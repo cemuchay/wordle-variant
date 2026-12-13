@@ -6,8 +6,8 @@ import { useConfirmation } from "../../../hooks/useConfirmation";
 import { BOT_PROFILES, type WordUpQuestion } from "../../../utils/wordupQuestionGenerator";
 import { getCachedFlagUrl } from "../../../utils/wordupQuestionPostProcessor";
 import FormulaRenderer from "../../shared/FormulaRenderer";
-import EnglishPromptRenderer from "../../shared/EnglishPromptRenderer";
-import { PreloadedImage } from "../../shared/PreloadedImage";
+import QuestionMediaTile from "../../shared/QuestionMediaTile";
+import QuestionPromptContent from "../../shared/QuestionPromptContent";
 import { type ProfileStats } from "../../shared/types";
 
 
@@ -21,9 +21,9 @@ import { CATEGORIES } from "../../shared/constants";
 import {
    formatQuestionTypeBadge,
    getQuestionBadgeToneClass,
-   isEnglishQuestion,
-   isMathQuestion,
+   isFormulaQuestion,
    shouldPreserveChoiceCase,
+   supportsPostRoundInsight,
 } from "../../shared/questionDisplay";
 import { getQuestionDuration } from "../hooks/useGameEngine.core";
 import { useLiveStore } from "../store/useLiveStore";
@@ -116,10 +116,10 @@ export const BattleView = ({
 
    const activeQuestion = questions[currentIdx];
 
-   // Pre-verify image load status when activeQuestion changes
+   // Pre-verify external image load status when activeQuestion changes (skip inline logo: SVG tokens)
    useEffect(() => {
       const url = activeQuestion?.imageUrl;
-      if (!url) return;
+      if (!url || url.startsWith("logo:") || url.startsWith("data:")) return;
 
       const targetUrl = url.length === 2 ? getCachedFlagUrl(url) : url;
       const img = new Image();
@@ -413,14 +413,11 @@ export const BattleView = ({
                   {formatQuestionTypeBadge(activeQuestion.type)}
                </p>
                <h2 className={`${promptSizeClass} text-white whitespace-pre-line leading-relaxed`}>
-                  {isEnglishQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category) ? (
-                     <EnglishPromptRenderer
-                        prompt={activeQuestion.prompt}
-                        revealAnswer={revealAnswers ? activeQuestion.answer : null}
-                     />
-                  ) : (
-                     <FormulaRenderer text={activeQuestion.prompt} category={matchData?.category || useLiveStore.getState().category} />
-                  )}
+                  <QuestionPromptContent
+                     question={activeQuestion}
+                     category={matchData?.category || useLiveStore.getState().category}
+                     revealAnswer={revealAnswers ? activeQuestion.answer : null}
+                  />
                </h2>
                {activeQuestion.subPrompt && (
                   <p className="text-[10px] sm:text-xs text-white/60 bg-white/5 px-2.5 py-0.5 sm:py-1 rounded-lg inline-block">
@@ -434,13 +431,16 @@ export const BattleView = ({
                   <motion.div
                      initial={{ opacity: 0, scale: 0.95 }}
                      animate={{ opacity: 1, scale: 1 }}
-                     className="w-full max-w-[240px] h-[110px] sm:max-w-[180px] sm:h-[90px] md:max-w-[160px] md:h-[80px] rounded-xl overflow-hidden border border-white/10 bg-slate-950/45 flex items-center justify-center p-1 shadow-inner"
+                     className={
+                        activeQuestion.imageUrl.startsWith("logo:")
+                           ? "w-[136px] h-[112px] sm:w-[144px] sm:h-[116px] rounded-2xl overflow-hidden border border-white/15 bg-slate-950/45 flex items-center justify-center p-1.5 shadow-lg"
+                           : "w-full max-w-[240px] h-[110px] sm:max-w-[180px] sm:h-[90px] md:max-w-[160px] md:h-[80px] rounded-xl overflow-hidden border border-white/10 bg-slate-950/45 flex items-center justify-center p-1 shadow-inner"
+                     }
                   >
-                     <PreloadedImage
-                        src={activeQuestion.imageUrl.length === 2 ? getCachedFlagUrl(activeQuestion.imageUrl) : activeQuestion.imageUrl}
+                     <QuestionMediaTile
+                        media={activeQuestion.imageUrl}
+                        variant="clue"
                         alt="Question Clue"
-                        className="max-h-full max-w-full object-contain rounded-lg select-none"
-                        draggable={false}
                         onError={() => {
                            if (activeQuestion.imageUrl) {
                               setImgErrorMap((prev) => ({ ...prev, [activeQuestion.imageUrl!]: true }));
@@ -464,13 +464,17 @@ export const BattleView = ({
                      const isSelected = selectedAnswer === choice;
                      const isCorrect = choice === activeQuestion.answer;
                      const isOppSelected = revealAnswers && oppChoice === choice;
-                     const flagCode = activeQuestion.imageUrls?.[index] || choice;
-                     const imageUrl = getCachedFlagUrl(flagCode);
+                     const mediaEntry = activeQuestion.imageUrls?.[index] || choice;
+                     const isLogoGrid = mediaEntry.startsWith("logo:");
                      const optionLetter = String.fromCharCode(65 + index);
 
-                     let cardClass = "relative w-full aspect-[2.4/1] xs:aspect-[2.2/1] sm:aspect-[2.2/1] md:aspect-[2.5/1] rounded-xl border-2 overflow-hidden flex flex-col items-center justify-center p-2 transition-all shadow-md select-none shrink-0 ";
+                     let cardClass = isLogoGrid
+                        ? "relative w-full aspect-[1.55/1] sm:aspect-[1.45/1] rounded-xl border-2 overflow-hidden flex flex-col items-center justify-center p-1.5 transition-all shadow-md select-none shrink-0 "
+                        : "relative w-full aspect-[2.4/1] xs:aspect-[2.2/1] sm:aspect-[2.2/1] md:aspect-[2.5/1] rounded-xl border-2 overflow-hidden flex flex-col items-center justify-center p-2 transition-all shadow-md select-none shrink-0 ";
                      if (selectedAnswer === null) {
-                        cardClass += " cursor-pointer bg-white border-gray-200 hover:border-cyan-400 hover:bg-gray-50";
+                        cardClass += isLogoGrid
+                           ? " cursor-pointer bg-slate-900/90 border-white/15 hover:border-cyan-400"
+                           : " cursor-pointer bg-white border-gray-200 hover:border-cyan-400 hover:bg-gray-50";
                      } else {
                         cardClass += " cursor-default";
                         if (isCorrect) {
@@ -478,7 +482,9 @@ export const BattleView = ({
                         } else if (isSelected) {
                            cardClass += " border-red-500 shadow-[0_0_20px_rgba(239,68,68,0.6)] bg-red-500/10";
                         } else {
-                           cardClass += " border-gray-200 bg-gray-100 opacity-40";
+                           cardClass += isLogoGrid
+                              ? " border-white/10 bg-slate-900/50 opacity-40"
+                              : " border-gray-200 bg-gray-100 opacity-40";
                         }
                      }
 
@@ -513,11 +519,10 @@ export const BattleView = ({
                            transition={buttonTransition}
                            className={cardClass}
                         >
-                           <PreloadedImage
-                              src={imageUrl}
-                              alt={`Flag Option ${optionLetter}`}
-                              className="w-full h-full object-cover rounded-lg"
-                              draggable={false}
+                           <QuestionMediaTile
+                              media={mediaEntry}
+                              variant="grid"
+                              alt={`Option ${optionLetter}`}
                            />
 
                            <div className="absolute top-1.5 left-1.5 bg-black/70 backdrop-blur-sm border border-white/10 text-white font-extrabold text-[9px] sm:text-[10px] px-1.5 sm:px-2 py-0.5 rounded-md select-none">
@@ -634,11 +639,13 @@ export const BattleView = ({
                </div>
             )}
 
-            {/* Instant Post-Round Micro-Rule / Worked-Step Pill for English & Mathematics */}
+            {/* Instant Post-Round Micro-Rule / Worked-Step / Insight Pill */}
             {revealAnswers &&
                activeQuestion.explanation &&
-               (isEnglishQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category) ||
-                  isMathQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category)) && (
+               supportsPostRoundInsight(
+                  activeQuestion,
+                  matchData?.category || useLiveStore.getState().category,
+               ) && (
                   <motion.div
                      initial={{ opacity: 0, y: 6 }}
                      animate={{ opacity: 1, y: 0 }}
@@ -653,7 +660,10 @@ export const BattleView = ({
                         }`}
                      >
                         <span className="font-black mr-1">💡</span>
-                        {isMathQuestion(activeQuestion, matchData?.category || useLiveStore.getState().category) ? (
+                        {isFormulaQuestion(
+                           activeQuestion,
+                           matchData?.category || useLiveStore.getState().category,
+                        ) ? (
                            <FormulaRenderer
                               text={activeQuestion.explanation}
                               category={matchData?.category || useLiveStore.getState().category}
@@ -704,12 +714,14 @@ export const BattleView = ({
                if (idx <= currentIdx) return null;
                return (
                   <Fragment key={idx}>
-                     {q.imageUrl && (
+                     {q.imageUrl && !q.imageUrl.startsWith("logo:") && !q.imageUrl.startsWith("data:") && (
                         <img src={q.imageUrl.length === 2 ? getCachedFlagUrl(q.imageUrl) : q.imageUrl} alt="" />
                      )}
-                     {q.imageUrls?.map((url, i) => (
-                        <img key={`${idx}-${i}`} src={getCachedFlagUrl(url)} alt="" />
-                     ))}
+                     {q.imageUrls
+                        ?.filter((url) => url && !url.startsWith("logo:") && !url.startsWith("data:"))
+                        .map((url, i) => (
+                           <img key={`${idx}-${i}`} src={getCachedFlagUrl(url)} alt="" />
+                        ))}
                   </Fragment>
                );
             })}

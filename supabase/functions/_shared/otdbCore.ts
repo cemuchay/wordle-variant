@@ -20,7 +20,9 @@ export const OTDB_CATEGORIES: OtdbCategory[] = [
    { id: 17, internal: "science" },
 ];
 
-export const SCIENCE_TARGETS = ["physics", "chemistry", "biology"];
+// Chemistry & Physics are now powered by dedicated 12-archetype procedural + showcase engines
+// and are intentionally excluded from OpenTDB auto-curation.
+export const SCIENCE_TARGETS = ["biology"];
 
 export interface OtdbRawResult {
    question: string;
@@ -55,13 +57,11 @@ export function fisherYatesShuffle<T>(arr: T[], rand: () => number = Math.random
    return out;
 }
 
-const CHEM_RX = /\b(chemistry|chemical|element|atom|atomic|molecule|compound|acid|periodic|isotope|ion|reaction)\b/i;
 const BIO_RX = /\b(biology|cell|gene|genetic|dna|rna|organism|plant|species|protein|bacteria|virus|anatomy|blood|bone|organ)\b/i;
 
 export function classifyScience(prompt: string): string {
-   if (CHEM_RX.test(prompt)) return "chemistry";
    if (BIO_RX.test(prompt)) return "biology";
-   return "physics";
+   return "general_knowledge";
 }
 
 export function resolveInternalCategory(cat: OtdbCategory, prompt: string): string {

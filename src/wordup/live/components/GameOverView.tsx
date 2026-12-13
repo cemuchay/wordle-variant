@@ -4,16 +4,17 @@ import { motion } from "framer-motion";
 import { Award, ArrowLeft, Bookmark, Home, Loader2 } from "lucide-react";
 import { useLiveStore } from "../store/useLiveStore";
 import { BOT_PROFILES } from "../../../utils/wordupQuestionGenerator";
-import { getCachedFlagUrl } from "../../../utils/wordupQuestionPostProcessor";
 import { WordUpAvatar } from "../../shared/WordUpAvatar";
 import { useApp } from "../../../context/AppContext";
 import { calculateMatchRewards } from "../../shared/xpCalculator";
-import EnglishPromptRenderer from "../../shared/EnglishPromptRenderer";
 import FormulaRenderer from "../../shared/FormulaRenderer";
+import QuestionMediaTile from "../../shared/QuestionMediaTile";
+import QuestionPromptContent from "../../shared/QuestionPromptContent";
 import {
    formatQuestionTypeBadge,
    getQuestionBadgeToneClass,
    isEnglishQuestion,
+   isFormulaQuestion,
    isMathQuestion,
 } from "../../shared/questionDisplay";
 import {
@@ -30,6 +31,15 @@ import {
    recordMathMatchPerformance,
    toggleSavedMathFormula,
 } from "../../shared/mathMasteryService";
+import {
+   buildTopicRuleKey,
+   computeTopicMatchDomainBreakdown,
+   getTopicMasteryConfig,
+   loadLocalSavedTopicNotes,
+   recordTopicMatchPerformance,
+   resolveManagedMasteryTopic,
+   toggleSavedTopicNote,
+} from "../../shared/topicMasteryService";
 
 interface GameOverViewProps {
    matchData: any;
@@ -59,6 +69,7 @@ export const GameOverView = ({
          new Set([
             ...loadLocalSavedRules().map((r) => r.ruleKey),
             ...loadLocalSavedMathFormulas().map((f) => f.ruleKey),
+            ...loadLocalSavedTopicNotes().map((n) => n.ruleKey),
          ]),
    );
    const questions = useLiveStore((s) => s.questions);
@@ -81,6 +92,12 @@ export const GameOverView = ({
          Boolean(questions?.some((q) => isMathQuestion(q, matchData?.category))),
       [matchData?.category, questions],
    );
+   const managedTopicId = useMemo(
+      () => resolveManagedMasteryTopic(matchData?.category, questions?.[0]?.type),
+      [matchData?.category, questions],
+   );
+   const managedTopicCfg = managedTopicId ? getTopicMasteryConfig(managedTopicId) : null;
+   const hasMasteryFeatures = isEnglishMatch || isMathMatch || Boolean(managedTopicId);
    const myAnswersList = useMemo(
       () => (isP1 ? matchData?.p1_answers : matchData?.p2_answers) || [],
       [isP1, matchData?.p1_answers, matchData?.p2_answers],
@@ -108,8 +125,21 @@ export const GameOverView = ({
             textClass: d.textClass,
          }));
       }
+      if (managedTopicId) {
+         return computeTopicMatchDomainBreakdown(
+            managedTopicId,
+            questions,
+            myAnswersList,
+         ).map((d) => ({
+            id: d.id,
+            label: d.shortLabel,
+            correct: d.correct,
+            total: d.total,
+            textClass: d.textClass,
+         }));
+      }
       return [];
-   }, [isEnglishMatch, isMathMatch, matchData?.category, questions, myAnswersList]);
+   }, [isEnglishMatch, isMathMatch, managedTopicId, matchData?.category, questions, myAnswersList]);
 
    useEffect(() => {
       if (!matchData || !questions || questions.length === 0) return;
@@ -127,8 +157,15 @@ export const GameOverView = ({
             questions,
             myAnswersList,
          );
+      } else if (managedTopicId) {
+         recordTopicMatchPerformance(
+            matchData.id,
+            managedTopicId,
+            questions,
+            myAnswersList,
+         );
       }
-   }, [matchData, questions, isEnglishMatch, isMathMatch, myAnswersList]);
+   }, [matchData, questions, isEnglishMatch, isMathMatch, managedTopicId, myAnswersList]);
 
    if (!matchData) return null;
 
@@ -333,7 +370,7 @@ export const GameOverView = ({
                   <h3 className="text-xs font-black uppercase text-white/60 tracking-wider text-left">
                      Round Breakdown
                   </h3>
-                  {(isEnglishMatch || isMathMatch) && (
+                  {hasMasteryFeatures && (
                      <div className="flex items-center gap-1.5">
                         <button
                            type="button"
@@ -361,8 +398,8 @@ export const GameOverView = ({
                   )}
                </div>
 
-               {/* Match Domain Skill Strip (English & Mathematics) */}
-               {(isEnglishMatch || isMathMatch) && domainBreakdown.length > 0 && (
+               {/* Match Domain Skill Strip */}
+               {hasMasteryFeatures && domainBreakdown.length > 0 && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                      {domainBreakdown.map((d) => (
                         <div
@@ -394,8 +431,16 @@ export const GameOverView = ({
                      const oppAns = isP1 ? p2Ans : p1Ans;
                      const isEnglishQ = isEnglishQuestion(q, matchData?.category);
                      const isMathQ = isMathQuestion(q, matchData?.category);
-                     const ruleKey = isMathQ ? buildMathFormulaKey(q) : buildEnglishRuleKey(q);
+                     const isFormulaQ = isFormulaQuestion(q, matchData?.category);
+                     const qManagedTopic = resolveManagedMasteryTopic(matchData?.category, q.type);
+                     const qManagedCfg = qManagedTopic ? getTopicMasteryConfig(qManagedTopic) : managedTopicCfg;
+                     const ruleKey = isMathQ
+                        ? buildMathFormulaKey(q)
+                        : isEnglishQ
+                          ? buildEnglishRuleKey(q)
+                          : buildTopicRuleKey(q);
                      const isSaved = savedRuleKeys.has(ruleKey);
+                     const canSaveNote = Boolean((isEnglishQ || isMathQ || qManagedTopic) && q.explanation);
 
                      return (
                         <div key={idx} className="py-3 first:pt-0 last:pb-0 space-y-2 text-left">
@@ -406,13 +451,12 @@ export const GameOverView = ({
                               </span>
                            </div>
                            <div className="text-xs font-bold text-white leading-relaxed">
-                              {isEnglishQ ? (
-                                 <EnglishPromptRenderer prompt={q.prompt} revealAnswer={q.answer} compact />
-                              ) : isMathQ ? (
-                                 <FormulaRenderer text={q.prompt} category={matchData?.category} />
-                              ) : (
-                                 <p>{q.prompt}</p>
-                              )}
+                              <QuestionPromptContent
+                                 question={q}
+                                 category={matchData?.category}
+                                 revealAnswer={q.answer}
+                                 compact
+                              />
                            </div>
                            {q.subPrompt && (
                               <p className="text-[10px] text-white/60 bg-white/5 px-2 py-0.5 rounded inline-block">
@@ -421,13 +465,14 @@ export const GameOverView = ({
                            )}
                            {q.imageUrl && (
                               <div className="flex justify-center py-1">
-                                 <div className="w-full max-w-[120px] h-[70px] rounded-lg overflow-hidden border border-white/10 bg-slate-950/60 flex items-center justify-center">
-                                    <img
-                                       src={q.imageUrl.length === 2 ? getCachedFlagUrl(q.imageUrl) : q.imageUrl}
-                                       alt="Question Clue"
-                                       className="max-h-full max-w-full object-contain rounded"
-                                       draggable={false}
-                                    />
+                                 <div
+                                    className={
+                                       q.imageUrl.startsWith("logo:")
+                                          ? "w-[88px] h-[72px] rounded-xl overflow-hidden border border-white/10 bg-slate-950/60 flex items-center justify-center p-1"
+                                          : "w-full max-w-[120px] h-[70px] rounded-lg overflow-hidden border border-white/10 bg-slate-950/60 flex items-center justify-center"
+                                    }
+                                 >
+                                    <QuestionMediaTile media={q.imageUrl} variant="thumb" alt="Question Clue" />
                                  </div>
                               </div>
                            )}
@@ -439,13 +484,14 @@ export const GameOverView = ({
                                        className={`rounded-lg overflow-hidden border ${q.choices[i] === q.answer
                                           ? "border-correct ring-1 ring-correct"
                                           : "border-white/10"
-                                          } bg-slate-950/60 flex items-center justify-center aspect-2/1`}
+                                          } bg-slate-950/60 flex items-center justify-center ${
+                                             code.startsWith("logo:") ? "aspect-[1.6/1] p-1" : "aspect-2/1"
+                                          }`}
                                     >
-                                       <img
-                                          src={getCachedFlagUrl(code)}
+                                       <QuestionMediaTile
+                                          media={code}
+                                          variant={code.startsWith("logo:") ? "thumb" : "grid"}
                                           alt={`Choice ${String.fromCharCode(65 + i)}`}
-                                          className="w-full h-full object-cover"
-                                          draggable={false}
                                        />
                                     </div>
                                  ))}
@@ -455,30 +501,33 @@ export const GameOverView = ({
                               <p className="text-[10px] text-white/40">
                                  Correct Answer:{" "}
                                  <span className="text-correct font-extrabold">
-                                    {isMathQ ? (
+                                    {isFormulaQ ? (
                                        <FormulaRenderer text={q.answer} category={matchData?.category} />
                                     ) : (
                                        q.answer
                                     )}
                                  </span>
                               </p>
-                              {(isEnglishQ || isMathQ) && q.explanation && (
+                              {canSaveNote && (
                                  <button
                                     type="button"
                                     onClick={() => {
                                        if (isMathQ) {
                                           toggleSavedMathFormula(q, matchData?.category || "maths");
-                                       } else {
+                                       } else if (isEnglishQ) {
                                           toggleSavedEnglishRule(
                                              q,
                                              matchData?.category || "english_language",
                                              myProfile?.id,
                                           );
+                                       } else if (qManagedTopic) {
+                                          toggleSavedTopicNote(q, qManagedTopic);
                                        }
                                        setSavedRuleKeys(
                                           new Set([
                                              ...loadLocalSavedRules().map((r) => r.ruleKey),
                                              ...loadLocalSavedMathFormulas().map((f) => f.ruleKey),
+                                             ...loadLocalSavedTopicNotes().map((n) => n.ruleKey),
                                           ]),
                                        );
                                     }}
@@ -489,14 +538,22 @@ export const GameOverView = ({
                                     }`}
                                  >
                                     <Bookmark size={10} className={isSaved ? "fill-amber-300" : ""} />
-                                    <span>{isSaved ? "Saved" : isMathQ ? "Save Formula" : "Save Rule"}</span>
+                                    <span>
+                                       {isSaved
+                                          ? "Saved"
+                                          : isMathQ
+                                            ? "Save Formula"
+                                            : isEnglishQ
+                                              ? "Save Rule"
+                                              : qManagedCfg?.saveActionLabel || "Save Note"}
+                                    </span>
                                  </button>
                               )}
                            </div>
                            {q.explanation && (
                               <p className="text-[10px] text-white/80 bg-white/5 px-2 py-1 rounded italic mt-1 leading-relaxed">
                                  💡{" "}
-                                 {isMathQ ? (
+                                 {isFormulaQ ? (
                                     <FormulaRenderer text={q.explanation} category={matchData?.category} />
                                  ) : (
                                     q.explanation
@@ -510,7 +567,7 @@ export const GameOverView = ({
                                     Played:{" "}
                                     <span className={myAns?.correct ? "text-correct" : "text-red-400"}>
                                        {myAns?.choice ? (
-                                          isMathQ ? (
+                                          isFormulaQ ? (
                                              <FormulaRenderer text={myAns.choice} category={matchData?.category} />
                                           ) : (
                                              myAns.choice
@@ -528,7 +585,7 @@ export const GameOverView = ({
                                     Played:{" "}
                                     <span className={oppAns?.correct ? "text-correct" : "text-red-400"}>
                                        {oppAns?.choice ? (
-                                          isMathQ ? (
+                                          isFormulaQ ? (
                                              <FormulaRenderer text={oppAns.choice} category={matchData?.category} />
                                           ) : (
                                              oppAns.choice
