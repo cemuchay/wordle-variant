@@ -343,9 +343,10 @@ export const CATEGORY_STYLE_MAP: Record<
    },
    computers: {
       emoji: "💻",
-      gradient: "from-sky-950/40 via-sky-900/20 to-slate-950/40",
-      glow: "shadow-[0_0_20px_rgba(14,165,233,0.15)]",
+      gradient: "from-sky-950/40 via-blue-900/20 to-slate-950/40",
+      glow: "shadow-[0_0_20px_rgba(14,165,233,0.18)]",
       border: "border-sky-500/50 text-sky-400",
+      svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`,
    },
    bible: {
       emoji: "📖",

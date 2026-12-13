@@ -18,6 +18,7 @@ import { generateEnglishQuestion } from "./english.ts";
 import { generatePhysicsQuestion } from "./physics.ts";
 import { generateChemistryQuestion } from "./chemistry.ts";
 import { generateLogosQuestion } from "./logos.ts";
+import { generateComputerScienceQuestion } from "./computers.ts";
 import { getRandomMatchingTemplate, FAKE_BIBLE_BOOKS } from "./templates.ts";
 import {
    buildLowPoolFallbackQuestion,
@@ -1258,13 +1259,15 @@ serve(async (req) => {
            category === "chemistry" || category === "element_arena" || category === "periodic_table";
         const isPhysicsCategoryTop = category === "physics";
         const isLogosCategory = category === "logos";
+        const isComputersCategory = category === "computers";
         const isDedicatedProceduralCategory =
            category === "english_language" ||
            category === "english_fundamentals" ||
            isMathCategory ||
            isChemistryCategory ||
            isPhysicsCategoryTop ||
-           isLogosCategory;
+           isLogosCategory ||
+           isComputersCategory;
         const skipUnusedEntityFetch =
            isDedicatedProceduralCategory && config.proceduralWeight >= 1.0;
 
@@ -1859,7 +1862,7 @@ serve(async (req) => {
                      );
                   }
                   hqChosen = null;
-               } else if (isPhysicsCategoryTop || isChemistryCategory || isLogosCategory) {
+               } else if (isPhysicsCategoryTop || isChemistryCategory || isLogosCategory || isComputersCategory) {
                   const combinedExcludePrompts = new Set<string>([
                      ...clientExcludePromptSet,
                      ...generatedPrompts,
@@ -1899,15 +1902,25 @@ serve(async (req) => {
                             config.proceduralWeight,
                             directorContext,
                          )
-                       : generatePhysicsQuestion(
-                            roundSeed,
-                            chosenEntity,
-                            entityList,
-                            roundRng,
-                            variant,
-                            config.proceduralWeight,
-                            directorContext,
-                         );
+                       : isComputersCategory
+                         ? generateComputerScienceQuestion(
+                              roundSeed,
+                              chosenEntity,
+                              entityList,
+                              roundRng,
+                              variant,
+                              config.proceduralWeight,
+                              directorContext,
+                           )
+                         : generatePhysicsQuestion(
+                              roundSeed,
+                              chosenEntity,
+                              entityList,
+                              roundRng,
+                              variant,
+                              config.proceduralWeight,
+                              directorContext,
+                           );
                   if (q) {
                      if (chosenEntity?.id) {
                         usedIds.delete(chosenEntity.id);

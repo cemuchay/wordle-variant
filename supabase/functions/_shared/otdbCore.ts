@@ -7,7 +7,6 @@ export interface OtdbCategory {
 }
 
 export const OTDB_CATEGORIES: OtdbCategory[] = [
-   { id: 18, internal: "computers" },
    { id: 21, internal: "sports" },
    { id: 22, internal: "geography" },
    { id: 23, internal: "history" },

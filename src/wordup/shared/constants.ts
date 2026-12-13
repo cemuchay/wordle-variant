@@ -114,7 +114,7 @@ export const CATEGORIES = [
    {
       id: "computers",
       name: "Computer Science",
-      desc: "Software development, internet history, hardware, coding, and technology",
+      desc: "Trace live code snippets, ace Big-O complexity, binary/hex, bitwise logic, HTTP, SQL, security, Git, regex, OS internals, and CS theory under a 10-second clock.",
    },
 ];
 
