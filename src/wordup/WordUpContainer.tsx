@@ -16,6 +16,7 @@ import { TOAST_DURATION } from "../constants/ui";
 import { MarathonConfigModal } from "./shared/MarathonConfigModal";
 import { type PausedMatch, getPausedGames, removePausedGame } from "./shared/pauseStorage";
 import { safeLocalStorage } from "../utils/storage";
+import { supabase } from "../lib/supabaseClient";
 
 import { useTheme } from "../hooks/useTheme";
 
@@ -45,7 +46,7 @@ export const WordUpContainer = ({
 
    const effectiveUser = authUser || guestUser;
 
-   const { userStats, getRankColor } = useWordUpProfile(effectiveUser);
+   const { userStats, getRankColor, fetchUserProfile } = useWordUpProfile(effectiveUser);
    const { loadPendingMatches } = useAsyncMatchmaking(effectiveUser, "mixed", triggerToast);
 
    const [pendingMatches, setPendingMatches] = useState<any[]>([]);
@@ -72,11 +73,55 @@ export const WordUpContainer = ({
       setPausedMatches(getPausedGames());
    }, []);
 
+   const refreshPending = useCallback(async () => {
+      refreshPausedMatches();
+      if (effectiveUser) {
+         const pending = await loadPendingMatches();
+         setPendingMatches(pending);
+      }
+   }, [effectiveUser, loadPendingMatches, refreshPausedMatches]);
+
    useEffect(() => {
       if (wordupMode === null) {
-         refreshPausedMatches();
+         const timer = setTimeout(() => {
+            refreshPausedMatches();
+            void fetchUserProfile();
+            void refreshPending();
+         }, 0);
+         return () => clearTimeout(timer);
       }
-   }, [wordupMode, refreshPausedMatches]);
+   }, [wordupMode, refreshPausedMatches, fetchUserProfile, refreshPending]);
+
+   useEffect(() => {
+      if (!effectiveUser?.id || (effectiveUser.id || "").startsWith("guest-")) return;
+      let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+      const scheduleRefresh = () => {
+         if (debounceTimer) clearTimeout(debounceTimer);
+         debounceTimer = setTimeout(() => {
+            void refreshPending();
+            void fetchUserProfile();
+         }, 300);
+      };
+
+      const channel = supabase
+         .channel(`wordup_lobby_pending_${effectiveUser.id}`)
+         .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "wordup_async_matches", filter: `player1_id=eq.${effectiveUser.id}` },
+            scheduleRefresh
+         )
+         .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table: "wordup_async_matches", filter: `player2_id=eq.${effectiveUser.id}` },
+            scheduleRefresh
+         )
+         .subscribe();
+
+      return () => {
+         if (debounceTimer) clearTimeout(debounceTimer);
+         void supabase.removeChannel(channel);
+      };
+   }, [effectiveUser?.id, refreshPending, fetchUserProfile]);
 
    // Background, throttled Open Trivia DB curation while the user is in /wordup
    useEffect(() => {
@@ -333,14 +378,6 @@ export const WordUpContainer = ({
          localStorage.setItem("wordup_sound_prompt_date", todayStr);
       }
    }, []);
-
-   const refreshPending = useCallback(async () => {
-      refreshPausedMatches();
-      if (effectiveUser) {
-         const pending = await loadPendingMatches();
-         setPendingMatches(pending);
-      }
-   }, [effectiveUser, loadPendingMatches, refreshPausedMatches]);
 
    useEffect(() => {
       Promise.resolve().then(() => {

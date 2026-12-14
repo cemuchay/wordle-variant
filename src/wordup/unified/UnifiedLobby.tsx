@@ -22,7 +22,7 @@ import { CATEGORIES } from "../shared/constants";
 import { RankingView } from "../shared/RankingView";
 import { type ProfileStats } from "../shared/types";
 import { type PausedMatch } from "../shared/pauseStorage";
-import ActivityFeed from "./components/ActivityFeed";
+import PendingGamesSection from "./components/PendingGamesSection";
 import ProfileSummaryCard from "./components/ProfileSummaryCard";
 import { TopicDetailsView } from "./TopicDetailsView";
 import { safeLocalStorage } from "@/utils/storage";
@@ -253,63 +253,6 @@ export const UnifiedLobby = ({
       !(m.player1_id === currentUser?.id ? m.p1_answered : m.p2_answered)
    ).length;
 
-   const buildActivityFeed = () => {
-      const feedItems: any[] = [];
-
-      (pendingMatches || []).forEach((match) => {
-         const isP1 = match.player1_id === currentUser?.id;
-         const oppProfile = isP1 ? match.player2 : match.player1;
-         const oppName = oppProfile?.username || "Opponent";
-         const hasPlayed = isP1 ? match.p1_answered : match.p2_answered;
-         const myTurn = !hasPlayed;
-
-         feedItems.push({
-            id: `async-${match.id}`,
-            type: "async_challenge",
-            timestamp: new Date(match.created_at).getTime(),
-            data: match,
-            myTurn,
-            oppName,
-            category: match.category,
-         });
-      });
-
-      historyMatches.slice(0, 5).forEach((match) => {
-         const isP1 = match.player1_id === currentUser?.id;
-         const oppProfile = isP1 ? match.player2 : match.player1;
-         const oppName = oppProfile?.username || "Opponent";
-         const myScore = isP1 ? match.p1_score || 0 : match.p2_score || 0;
-         const oppScore = isP1 ? match.p2_score || 0 : match.p1_score || 0;
-         const won = myScore > oppScore;
-         const draw = myScore === oppScore;
-
-         feedItems.push({
-            id: `history-${match.id}`,
-            type: "completed_match",
-            timestamp: new Date(match.completed_at || match.created_at).getTime(),
-            data: match,
-            oppName,
-            myScore,
-            oppScore,
-            won,
-            draw,
-            category: match.category,
-         });
-      });
-
-      if (userStats) {
-         feedItems.push({
-            id: `rank-milestone-${userStats.rank_name}`,
-            type: "rank_milestone",
-            timestamp: new Date().getTime() - 1000,
-            rankName: userStats.rank_name,
-            rating: userStats.rating,
-         });
-      }
-
-      return feedItems.sort((a, b) => b.timestamp - a.timestamp).slice(0, 5);
-   };
-
    return (
       <motion.div
          initial={{ opacity: 0, y: 15 }}
@@ -359,13 +302,18 @@ export const UnifiedLobby = ({
                <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center justify-center gap-1.5 flex-1 py-2.5 rounded-xl text-[12px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeTab === tab.id
+                  className={`relative flex items-center justify-center gap-1.5 flex-1 py-2.5 rounded-xl text-[12px] font-black uppercase tracking-widest transition-all cursor-pointer ${activeTab === tab.id
                      ? "bg-[#E85151] text-white shadow-md shadow-[#E85151]/30"
                      : "text-white/40 hover:text-white hover:bg-white/5"
                      }`}
                >
                   {tab.icon}
                   <span>{tab.label}</span>
+                  {tab.id === "home" && pendingCount > 0 && activeTab !== "home" && (
+                     <span className="ml-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#E85151] text-white text-[9px] font-black flex items-center justify-center leading-none">
+                        {pendingCount}
+                     </span>
+                  )}
                </button>
             ))}
          </div>
@@ -387,6 +335,15 @@ export const UnifiedLobby = ({
                         userStats={userStats}
                         currentUser={currentUser}
                         getRankColor={getRankColor} />
+
+                     {/* Pending Games Section (auto-hides when empty) */}
+                     <PendingGamesSection
+                        pendingMatches={pendingMatches}
+                        currentUser={currentUser}
+                        onPlayAsyncTurn={onPlayAsyncTurn}
+                        onSelectHistoryMatch={onSelectHistoryMatch}
+                        onRefreshPending={onRefreshPending}
+                     />
 
                      {/* Paused Games Section */}
                      {pausedMatches && pausedMatches.length > 0 && (
@@ -509,20 +466,6 @@ export const UnifiedLobby = ({
                            </div>
                         </div>
                      )} */}
-
-                     {/* Activity Feed */}
-                     <ActivityFeed
-                        isLoadingHistory={isLoadingHistory}
-                        buildActivityFeed={buildActivityFeed}
-                        CATEGORIES={CATEGORIES}
-                        CATEGORY_STYLE_MAP={CATEGORY_STYLE_MAP}
-                        onPlayAsyncTurn={onPlayAsyncTurn}
-                        onSelectHistoryMatch={onSelectHistoryMatch}
-                        onRefresh={() => {
-                           fetchHistory();
-                           onRefreshPending();
-                        }}
-                     />
 
                      {/* All Topics */}
                      <div id="all-topics-section" className="space-y-2">

@@ -129,6 +129,7 @@ export const LiveView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }: 
       let totalGamesWon = 0;
       let totalGamesLost = 0;
       let totalGamesTied = 0;
+      const chunkOutcomes: ("win" | "loss" | "tie")[] = [];
 
       if (isMarathon && gameMultiplier > 1) {
          // Evaluate marathon in 7-question chunks ("games")
@@ -145,9 +146,16 @@ export const LiveView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }: 
             const chunkTied = chunkMyPoints === chunkOppPoints;
             const chunkCorrectCount = chunkMyAnswers.filter((a: any) => a.correct).length;
 
-            if (chunkWon) totalGamesWon++;
-            else if (chunkTied) totalGamesTied++;
-            else totalGamesLost++;
+            if (chunkWon) {
+               totalGamesWon++;
+               chunkOutcomes.push("win");
+            } else if (chunkTied) {
+               totalGamesTied++;
+               chunkOutcomes.push("tie");
+            } else {
+               totalGamesLost++;
+               chunkOutcomes.push("loss");
+            }
 
             // Individual 7-question game XP
             const chunkXp = XP.BASE_REWARD + (chunkWon ? XP.WIN_BONUS : 0) + (chunkCorrectCount * XP.PER_CORRECT);
@@ -207,7 +215,7 @@ export const LiveView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }: 
          if (won) totalGamesWon = 1; else if (tied) totalGamesTied = 1; else totalGamesLost = 1;
       }
 
-      try { await updateStats(eloGain, xpReward, netWon, netTied, match.category, isMarathon ? { gamesWon: totalGamesWon, gamesLost: totalGamesLost, gamesTied: totalGamesTied } : undefined); }
+      try { await updateStats(eloGain, xpReward, netWon, netTied, match.category, isMarathon ? { gamesWon: totalGamesWon, gamesLost: totalGamesLost, gamesTied: totalGamesTied, outcomes: chunkOutcomes } : undefined); }
       catch { triggerToast("Rating update delayed. Syncing in background...", WORDUP_TIMEOUT.TOAST_DURATION); }
 
       // Fire-and-forget: record human response-time telemetry per topic for realistic bot speed calibration
