@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { MessageCircle, Eye, User, X } from "lucide-react";
 import { ProtectedAvatar } from "../chat/ProtectedAvatar";
 import { ReigningBadge } from "../common/ReigningBadge";
+import { ActivityStarBadge } from "../common/ActivityStarBadge";
 import formatUsername from "../../utils/formatUsername";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../hooks/useAuth";
@@ -382,6 +383,7 @@ export const LeaderboardFeedCard: React.FC<LeaderboardFeedCardProps> = ({
                 </span>
                 {entry.user_id && <ReigningBadge userId={entry.user_id} type="weekly" />}
                 {entry.user_id && <ReigningBadge userId={entry.user_id} type="bot_marathon" />}
+                {entry.user_id && <ActivityStarBadge userId={entry.user_id} />}
               </div>
               <p className="text-[10px] text-gray-400 font-bold mt-0.5">
                 {attempts && `${attempts}/6`} •{" "}

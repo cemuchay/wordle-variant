@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Clock, Play, Plus, Search, X, HelpCircle, Save, Download, Trash2 } from 'lucide-react';
 import { ReigningBadge } from '../common/ReigningBadge';
+import { ActivityStarBadge } from '../common/ActivityStarBadge';
 import { memo, useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useChallengeContext } from '../../context/ChallengeContext';
 import { useConfirmation } from '../../hooks/useConfirmation';
@@ -334,6 +335,7 @@ const ProfileInviteSystem = memo(({ availableProfiles, invitedIds, toggleInvite,
                                 <span className="text-[10px] font-black uppercase text-correct">{p.username}</span>
                                 <ReigningBadge userId={p.id} type="weekly" />
                                 <ReigningBadge userId={p.id} type="bot_marathon" />
+                                <ActivityStarBadge userId={p.id} />
                                 <button onClick={() => toggleInvite(p.id)} className="text-correct hover:text-white transition-colors cursor-pointer">
                                     <X size={12} />
                                 </button>

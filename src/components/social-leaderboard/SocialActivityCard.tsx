@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ProtectedAvatar } from '../chat/ProtectedAvatar';
 import { ReigningBadge } from '../common/ReigningBadge';
+import { ActivityStarBadge } from '../common/ActivityStarBadge';
 import formatUsername from '../../utils/formatUsername';
 import { supabase } from '../../lib/supabaseClient';
 import { useAuth } from '../../hooks/useAuth';
@@ -327,6 +328,7 @@ export const SocialActivityCard: React.FC<SocialActivityCardProps> = ({
               {/* All Reigning Badges from user_awards */}
               {activity.user_id && <ReigningBadge userId={activity.user_id} type="weekly" />}
               {activity.user_id && <ReigningBadge userId={activity.user_id} type="bot_marathon" />}
+              {activity.user_id && <ActivityStarBadge userId={activity.user_id} />}
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span

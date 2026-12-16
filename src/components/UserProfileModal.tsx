@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Phone, X, Calendar, Clock, Trophy, Flame, Zap, Target, CalendarDays, MessageCircle, UserPlus, UserMinus, MessageSquare, MessageSquareOff, Users } from 'lucide-react';
+import { Phone, X, Calendar, Clock, Trophy, Flame, Zap, Target, CalendarDays, MessageCircle, UserPlus, UserMinus, MessageSquare, MessageSquareOff, Users, Star, Timer, Info } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../hooks/useAuth';
@@ -17,6 +17,12 @@ import { useUserFollowers, useUserFollowing, useIsFollowing, useToggleFollowMuta
 import { useAppStore } from '../store/useAppStore';
 import { TrophyCabinet } from './awards/TrophyCabinet';
 import { TrophyCabinetExplorer } from './awards/TrophyCabinetExplorer';
+import { ActivityStarBadge } from './common/ActivityStarBadge';
+import { ReigningBadge } from './common/ReigningBadge';
+import { BadgeInfoModal } from './common/BadgeInfoModal';
+import { readPendingActivityBuffer } from '../hooks/queries/useActivityLevels';
+import { computeEffectiveSeconds, evaluateActivity, formatActiveDuration, formatCompactHours } from '../utils/activityLevel';
+import { getTierConfigById } from '../constants/activityLevels';
 
 interface UserProfileModalProps {
     userId: string;
@@ -108,6 +114,13 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userId, onCl
     const [currentUserChallenges, setCurrentUserChallenges] = useState<{ challenge_id: string; score: number; status: string }[]>([]);
     const [awards, setAwards] = useState<UserAward[]>([]);
     const [isCabinetOpen, setIsCabinetOpen] = useState(false);
+    const [activityInfoOpen, setActivityInfoOpen] = useState(false);
+    const [activityRow, setActivityRow] = useState<{
+        lifetime_seconds: number;
+        effective_seconds: number;
+        peak_tier: number;
+        last_active_at: string | null;
+    } | null>(null);
 
     const handleFollowToggle = async () => {
         if (!currentUser || !profile) return;
@@ -189,14 +202,22 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userId, onCl
                         .maybeSingle()
                     : Promise.resolve({ data: null, error: null });
 
+                // 7. Fetch active time & decaying rank
+                const activityPromise = supabase
+                    .from('user_activity_time')
+                    .select('lifetime_seconds, effective_seconds, peak_tier, last_active_at')
+                    .eq('user_id', viewedUserId)
+                    .maybeSingle();
+
                 // Fire all requests in parallel
-                const [edgeResult, viewResult, h2hResult, awardsResult, profilePrefResult] = await Promise.all([
+                const [edgeResult, viewResult, h2hResult, awardsResult, profilePrefResult, , activityResult] = await Promise.all([
                     edgePromise,
                     viewPromise,
                     h2hPromise,
                     awardsPromise,
                     profilePromise,
-                    followPromise
+                    followPromise,
+                    activityPromise
                 ]);
 
                 // Error Handling
@@ -227,6 +248,17 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userId, onCl
                         setCommentsDisabled(!!profilePrefResult.data.comments_disabled);
                     }
 
+                    if (!activityResult.error && activityResult.data) {
+                        setActivityRow({
+                            lifetime_seconds: Number(activityResult.data.lifetime_seconds) || 0,
+                            effective_seconds: Number(activityResult.data.effective_seconds) || 0,
+                            peak_tier: activityResult.data.peak_tier ?? 0,
+                            last_active_at: activityResult.data.last_active_at ?? null,
+                        });
+                    } else {
+                        setActivityRow(null);
+                    }
+
 
                 }
             } catch (err: any) {
@@ -248,6 +280,28 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userId, onCl
     const isOnline = useMemo(() => {
         return onlineUsers.some(u => u.id === viewedUserId);
     }, [onlineUsers, viewedUserId]);
+
+    const activityStats = useMemo(() => {
+        const localUnsynced =
+            currentUser && currentUser.id === viewedUserId
+                ? readPendingActivityBuffer(viewedUserId)
+                : 0;
+        const baseLifetime = activityRow?.lifetime_seconds ?? 0;
+        const baseEffective = activityRow?.effective_seconds ?? 0;
+        // Apply decay to server snapshot first, then add any fresh local unsynced seconds
+        const decayedServerEffective = computeEffectiveSeconds(baseEffective, activityRow?.last_active_at ?? null);
+        const totalEffective = decayedServerEffective + localUnsynced;
+        const effectiveLastActiveAt = localUnsynced > 0 ? new Date().toISOString() : (activityRow?.last_active_at ?? null);
+        const evalResult = evaluateActivity(totalEffective, effectiveLastActiveAt);
+        const peakTier = Math.max(activityRow?.peak_tier ?? 0, evalResult.tier.tier);
+
+        return {
+            lifetimeSeconds: baseLifetime + localUnsynced,
+            peakTier,
+            peakTierConfig: getTierConfigById(peakTier),
+            ...evalResult,
+        };
+    }, [activityRow, currentUser, viewedUserId]);
 
 
 
@@ -410,9 +464,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userId, onCl
                                         )}
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <h2 className="text-base sm:text-xl font-black text-white truncate text-left">
-                                            @{profile.username}
-                                        </h2>
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                            <h2 className="text-base sm:text-xl font-black text-white truncate text-left">
+                                                @{profile.username}
+                                            </h2>
+                                            <ReigningBadge userId={profile.id} type="weekly" />
+                                            <ReigningBadge userId={profile.id} type="bot_marathon" />
+                                            <ActivityStarBadge userId={profile.id} size={16} />
+                                        </div>
                                         {profile.full_name && (
                                             <div className="text-[11px] font-bold text-gray-500 mt-0.5 truncate">{profile.full_name}</div>
                                         )}
@@ -555,6 +614,69 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userId, onCl
                         <ProfileSkeleton />
                     ) : (
                         <>
+
+                            {/* Time Spent & Activity Level Card (2go / Nairaland style) */}
+                            <div className="bg-white/5 border border-white/10 rounded-2xl p-3 sm:p-4 space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                        <span
+                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-black uppercase tracking-wider ${activityStats.tier.pillClass}`}
+                                        >
+                                            {activityStats.tier.hasStar && (
+                                                <Star size={11} className={`${activityStats.tier.starColorClass} fill-current`} />
+                                            )}
+                                            {activityStats.tier.name}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setActivityInfoOpen(true)}
+                                            className="p-0.5 rounded-full text-gray-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                                            title="How activity levels & stars work"
+                                            aria-label="How activity levels and stars work"
+                                        >
+                                            <Info size={13} />
+                                        </button>
+                                        {activityStats.isDecaying ? (
+                                            <span className="text-[9px] font-bold uppercase tracking-wider text-amber-400/90">
+                                                Cooling down
+                                            </span>
+                                        ) : activityStats.tier.hasStar ? (
+                                            <span className="text-[9px] font-bold uppercase tracking-wider text-emerald-400/80">
+                                                Active
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                    <div className="flex items-center gap-1 text-[11px] font-black text-white shrink-0" title="Total lifetime time spent on Variant">
+                                        <Timer size={12} className="text-correct" />
+                                        <span>{formatActiveDuration(activityStats.lifetimeSeconds)}</span>
+                                        <span className="text-[9px] font-bold text-gray-500 uppercase">total</span>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1">
+                                    <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                                        <div
+                                            className={`h-full rounded-full transition-all duration-500 ${activityStats.tier.barClass}`}
+                                            style={{ width: `${Math.max(activityStats.effectiveSeconds > 0 ? 4 : 0, activityStats.progressPct)}%` }}
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-bold text-gray-400">
+                                        <span>
+                                            {formatCompactHours(activityStats.effectiveSeconds)} active rank
+                                            {activityStats.peakTier > activityStats.tier.tier && (
+                                                <span className="text-gray-500 ml-1.5">
+                                                    • Peak: {activityStats.peakTierConfig.name}
+                                                </span>
+                                            )}
+                                        </span>
+                                        <span>
+                                            {activityStats.nextTier
+                                                ? `${activityStats.hoursToNextTier < 1 ? `${Math.ceil(activityStats.hoursToNextTier * 60)}m` : `${activityStats.hoursToNextTier.toFixed(1)}h`} to ${activityStats.nextTier.name}`
+                                                : 'Max tier — stay active to hold it'}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
 
                             {/* Head to Head (H2H) comparison - show only for other players */}
                             {currentUser && currentUser.id !== userId && stats.h2hPlayed > 0 && (
@@ -740,6 +862,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({ userId, onCl
                     )}
                 </div>
                 </div>
+            {activityInfoOpen && (
+                <BadgeInfoModal
+                    badgeType="activity_star"
+                    activityTier={activityStats.tier}
+                    effectiveSeconds={activityStats.effectiveSeconds}
+                    onClose={() => setActivityInfoOpen(false)}
+                />
+            )}
             </ModalLayout>
             {isWrappedOpen && (
                 <WeeklyWrappedModal

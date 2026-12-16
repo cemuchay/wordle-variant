@@ -10,6 +10,7 @@ import formatUsername from '../utils/formatUsername';
 import { safeSessionStorage } from '../utils/storage';
 import { ProtectedAvatar } from './chat/ProtectedAvatar';
 import { ReigningBadge } from './common/ReigningBadge';
+import { ActivityStarBadge } from './common/ActivityStarBadge';
 import { LeaderboardSkeleton } from './common/Skeletons';
 import GuessPreviewModal from './guess-preview';
 import { StreakCounter } from './StreakCounter';
@@ -692,6 +693,7 @@ const LeaderboardRow: React.FC<{ entry: LeaderboardEntry; rank: number; tieIndex
             </span>
             {entry.user_id && <ReigningBadge userId={entry.user_id} type="weekly" />}
             {entry.user_id && <ReigningBadge userId={entry.user_id} type="bot_marathon" />}
+            {entry.user_id && <ActivityStarBadge userId={entry.user_id} />}
             {entry.user_id && (
               <button
                 onClick={(e) => {

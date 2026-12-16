@@ -1,5 +1,6 @@
 import { ProtectedAvatar } from "@/components/chat/ProtectedAvatar";
 import { ReigningBadge } from "@/components/common/ReigningBadge";
+import { ActivityStarBadge } from "@/components/common/ActivityStarBadge";
 import type { AppUser, LeaderboardEntry } from "@/types/game";
 import formatUsername from "@/utils/formatUsername";
 import { Eye, User } from "lucide-react";
@@ -129,6 +130,7 @@ const SocialTable = ({
                             )}
                             {entry.user_id && <ReigningBadge userId={entry.user_id} type="weekly" />}
                             {entry.user_id && <ReigningBadge userId={entry.user_id} type="bot_marathon" />}
+                            {entry.user_id && <ActivityStarBadge userId={entry.user_id} />}
                             {entry.user_id && (
                                 <button
                                     type="button"

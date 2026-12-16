@@ -3,6 +3,7 @@ import { memo, useMemo, useState, useRef, useEffect } from 'react';
 import { motion, useMotionValue, useTransform, AnimatePresence } from "framer-motion";
 import { Reply, CheckCheck, Smile, Pencil, Trash2 } from "lucide-react";
 import { ReigningBadge } from "../../common/ReigningBadge";
+import { ActivityStarBadge } from "../../common/ActivityStarBadge";
 import { ProtectedAvatar } from "../ProtectedAvatar";
 import { useAppStore } from '../../../store/useAppStore';
 import { MISC } from '../../../constants/game';
@@ -379,6 +380,7 @@ const ChatMessage = memo(({
                         </span>
                         {!isMe && msg.user_id && <ReigningBadge userId={msg.user_id} type="weekly" />}
                         {!isMe && msg.user_id && <ReigningBadge userId={msg.user_id} type="bot_marathon" />}
+                        {!isMe && msg.user_id && <ActivityStarBadge userId={msg.user_id} />}
                     </div>
 
                     <div className="text-[14.5px] leading-relaxed whitespace-pre-wrap wrap-break-word text-left">

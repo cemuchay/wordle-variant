@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode, useMemo, useCallback, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { useGlobalPresence } from '../hooks/useGlobalPresence';
+import { useActivityTracker } from '../hooks/useActivityTracker';
 import { useAudioChat } from '../hooks/useAudioChat';
 import { useAppStore, type VoiceCallState } from '../store/useAppStore';
 import { useLiveStore } from '../wordup/live/store/useLiveStore';
@@ -224,12 +225,23 @@ export const AppProvider = ({ children }: { children: ReactNode }) => {
         };
     }, [user?.id, hasHydrated, drainOutbox]);
 
-    // 4. Presence
+    // 4. Presence & Active Hours Tracking
+    const isVoiceActive = Boolean(
+        activeCall && (activeCall.status === 'connecting' || activeCall.status === 'connected')
+    );
     const { onlineUsers, allProfiles, refreshProfiles } = useGlobalPresence(
         user?.id,
-        (activeCall && (activeCall.status === 'connecting' || activeCall.status === 'connected')) ? activeCall.channelId : null,
+        isVoiceActive ? activeCall!.channelId : null,
         profile
     );
+
+    useActivityTracker({
+        userId: user?.id,
+        isVoiceActive,
+        onLevelUp: (tier) => {
+            triggerToast(`★ Level Up! You're now a ${tier.name}!`, TOAST_DURATION.VERY_LONG);
+        },
+    });
 
     // Call Signaling Actions
     const acceptCall = useCallback(() => {

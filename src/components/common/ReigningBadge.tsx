@@ -1,12 +1,15 @@
-import { Crown, Bot } from 'lucide-react';
+import React, { useState } from 'react';
+import { Crown, Bot, Info } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabaseClient';
 import { getPreviousIsoWeekKey } from '../../utils/isoWeek';
+import { BadgeInfoModal } from './BadgeInfoModal';
 
 interface ReigningBadgeProps {
   userId: string;
   type: 'weekly' | 'bot_marathon';
   className?: string;
+  showInfoIcon?: boolean;
 }
 
 function useReigningBadges(userId: string | undefined) {
@@ -31,8 +34,14 @@ function useReigningBadges(userId: string | undefined) {
   });
 }
 
-export const ReigningBadge: React.FC<ReigningBadgeProps> = ({ userId, type, className = '' }) => {
+export const ReigningBadge: React.FC<ReigningBadgeProps> = ({
+  userId,
+  type,
+  className = '',
+  showInfoIcon = true,
+}) => {
   const { data } = useReigningBadges(userId);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   const isReigning = type === 'weekly' ? data?.isReigningWeekly : data?.isReigningBotMarathon;
 
@@ -40,21 +49,44 @@ export const ReigningBadge: React.FC<ReigningBadgeProps> = ({ userId, type, clas
 
   const Icon = type === 'weekly' ? Crown : Bot;
   const tooltip = type === 'weekly'
-    ? 'Reigning Weekly Champion'
-    : 'Reigning Bot Marathon Champion';
+    ? 'Reigning Weekly Champion — tap for info'
+    : 'Reigning Bot Marathon Champion — tap for info';
   const glowColor = type === 'weekly' ? 'shadow-yellow-500/40' : 'shadow-purple-500/40';
   const iconColor = type === 'weekly' ? 'text-yellow-400' : 'text-purple-400';
 
+  const handleOpenInfo = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setInfoOpen(true);
+  };
+
   return (
-    <span
-      className={`inline-flex items-center justify-center ${className}`}
-      title={tooltip}
-    >
-      <Icon
-        size={15}
-        className={`${iconColor} drop-shadow-[0_0_3px_var(--tw-shadow-color)] ${glowColor}`}
-        style={{ filter: `drop-shadow(0 0 2px currentColor)` }}
-      />
-    </span>
+    <>
+      <button
+        type="button"
+        onClick={handleOpenInfo}
+        className={`group inline-flex items-center gap-0.5 shrink-0 cursor-pointer focus:outline-none ${className}`}
+        title={tooltip}
+        aria-label={tooltip}
+      >
+        <Icon
+          size={15}
+          className={`${iconColor} drop-shadow-[0_0_3px_var(--tw-shadow-color)] ${glowColor}`}
+          style={{ filter: `drop-shadow(0 0 2px currentColor)` }}
+        />
+        {showInfoIcon && (
+          <Info
+            size={10}
+            className="text-gray-400/75 group-hover:text-white transition-colors"
+          />
+        )}
+      </button>
+      {infoOpen && (
+        <BadgeInfoModal
+          badgeType={type}
+          onClose={() => setInfoOpen(false)}
+        />
+      )}
+    </>
   );
 };
