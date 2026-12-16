@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Check, ChevronRight, HelpCircle, Lightbulb, Loader2, Maximize2, Minimize2, RotateCcw, Share2, X } from 'lucide-react';
+import { Check, ChevronRight, HelpCircle, Lightbulb, Loader2, Maximize2, Minimize2, RotateCcw, Search, Share2, X } from 'lucide-react';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { LAYOUT } from '../constants/game';
 import { ANIMATION_DURATION } from '../constants/ui';
 import { useApp } from '../context/AppContext';
 import { useIsResponsive } from '../hooks/useResponsive';
 import { generateShareText } from '../lib/share';
+import { prefetchPreviousWords } from '../services/previousWordsService';
 import { useAppStore } from '../store/useAppStore';
 import type { GuessResult } from '../types/game';
 import returnAnimationTime, { SLOW_TILE_REVEAL_MS } from '../utils/returnAnimationTime';
@@ -121,6 +122,7 @@ interface NewGridProps {
   maxGridHeight?: number | null;
   onToggleRules?: () => void;
   showRules?: boolean;
+  onOpenPreviousWords?: () => void;
   onOpenArchive?: () => void;
   onOpenGuestGame?: () => void;
   onOpenDailyEvent?: () => void;
@@ -154,6 +156,7 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
   maxGridHeight,
   onToggleRules,
   showRules,
+  onOpenPreviousWords,
   onOpenArchive,
   onOpenGuestGame,
   onOpenDailyEvent,
@@ -169,14 +172,28 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
   const { isDesktop } = useIsResponsive();
   const { stats, triggerToast, date, profile } = useApp();
 
-  const isHeaderMenuOpen = useAppStore((s) => s.isHeaderMenuOpen);
+  const setPreviousWordsOpen = useAppStore((s) => s.setPreviousWordsOpen);
   const isChallenge = gameplayType === 'challenge' || isChallengeMode;
   const isArchiveOrGuest = gameplayType === 'archive' || gameplayType === 'guest';
+  const canShowPreviousWordsSearch = !isChallenge && !isArchiveOrGuest;
 
   const isWonInitial = guesses.some(g => g.length === wordLength && g.every(res => res.status === 'correct'));
   const isLostInitial = !isWonInitial && guesses.length === maxAttempts;
   const isGameOverInitial = isWonInitial || isLostInitial;
-  const shouldHideNavButtons = isChallenge || isArchiveOrGuest || isHeaderMenuOpen || isGameOverInitial;
+  const shouldHideNavButtons = isChallenge || isArchiveOrGuest || isGameOverInitial;
+
+  const handleOpenPreviousWords = useCallback(() => {
+    if (onOpenPreviousWords) {
+      onOpenPreviousWords();
+    } else {
+      setPreviousWordsOpen(true);
+    }
+  }, [onOpenPreviousWords, setPreviousWordsOpen]);
+
+  const handlePrefetchPreviousWords = useCallback(() => {
+    void import('./tools/PreviousWordsModal');
+    prefetchPreviousWords(!!profile, date);
+  }, [profile, date]);
 
   const displayedRowCount = (isGameOverInitial && isBoardCollapsed)
     ? Math.max(1, guesses.length)
@@ -694,9 +711,22 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
       })()}
 
 
-      {/*Right Side Rules */}
-      {(onToggleRules || wordLength > 5) && (
+      {/*Right Side Rules & Quick Tools */}
+      {(onToggleRules || wordLength > 5 || canShowPreviousWordsSearch) && (
         <div className="absolute top-12 right-2 flex items-center gap-2 md:left-full md:ml-3 md:top-2 md:flex-col md:right-auto z-30 shrink-0">
+          {canShowPreviousWordsSearch && (
+            <button
+              type="button"
+              onClick={handleOpenPreviousWords}
+              onPointerEnter={handlePrefetchPreviousWords}
+              onTouchStart={handlePrefetchPreviousWords}
+              className="w-5 h-5 sm:w-7 sm:h-7 flex items-center justify-center rounded-xl bg-white/10 text-white/60 hover:bg-white/20 hover:text-white active:scale-95 transition-all cursor-pointer"
+              title="Search Previous Words"
+              aria-label="Search Previous Words"
+            >
+              <Search size={13} className="sm:w-[15px] sm:h-[15px]" />
+            </button>
+          )}
           {onToggleRules && (
             <div className="relative">
               <button

@@ -1,4 +1,4 @@
-import { HelpCircle, PanelLeft, RotateCcw, SettingsIcon } from 'lucide-react';
+import { HelpCircle, Menu, RotateCcw, SettingsIcon } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useConfirmation } from '../../hooks/useConfirmation';
 import { useAppStore } from '../../store/useAppStore';
@@ -51,10 +51,8 @@ export const AppHeader = ({
     const { ask } = useConfirmation();
     const isSidebarOpen = useAppStore((s) => s.isSidebarOpen);
     const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
-    const setHeaderMenuOpen = useAppStore((s) => s.setHeaderMenuOpen);
 
     const handleOpenSidebar = () => {
-        setHeaderMenuOpen(false);
         if (onOpenSidebar) {
             onOpenSidebar();
         } else {
@@ -88,7 +86,7 @@ export const AppHeader = ({
                         title="Menu"
                         className="flex items-center justify-center h-7 w-7 sm:w-auto sm:px-2 sm:gap-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] active:scale-95 border border-white/[0.12] text-white/90 hover:text-white transition-all duration-150 shrink-0 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                     >
-                        <PanelLeft size={15} className="shrink-0" />
+                        <Menu size={16} className="shrink-0" />
                         <span className="hidden sm:inline text-[11px] font-semibold tracking-tight text-white/90">
                             Menu
                         </span>

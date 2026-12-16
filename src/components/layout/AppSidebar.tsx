@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import { ChevronRight, History, Swords, X } from "lucide-react";
+import { useApp } from "../../context/AppContext";
 
 export interface AppSidebarProps {
   isOpen: boolean;
@@ -32,6 +33,18 @@ export const AppSidebar = ({
   isAuthenticated = false,
 }: AppSidebarProps) => {
   const [wordupVideoFailed, setWordupVideoFailed] = useState(false);
+
+  let isDynamicIslandVisible = false;
+  try {
+    const app = useApp();
+    isDynamicIslandVisible = app.isDynamicIslandVisible;
+  } catch {
+    // Safe fallback if mounted outside AppContext
+  }
+
+  const sidebarTopPadding = isDynamicIslandVisible
+    ? "calc(env(safe-area-inset-top, 0px) + 56px)"
+    : "calc(env(safe-area-inset-top, 0px) + 16px)";
 
   // Close on Escape key
   useEffect(() => {
@@ -108,11 +121,11 @@ export const AppSidebar = ({
             dragElastic={{ left: 0.06, right: 0 }}
             onDragEnd={handleDragEnd}
             style={{
-              paddingTop: "calc(env(safe-area-inset-top, 0px) + 16px)",
+              paddingTop: sidebarTopPadding,
               paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 20px)",
               willChange: "transform",
             }}
-            className="relative z-10 h-full w-[84vw] max-w-[320px] flex flex-col bg-[#141416]/94 backdrop-blur-2xl border-r border-white/[0.09] shadow-[20px_0_60px_rgba(0,0,0,0.65)] px-4 overflow-y-auto overscroll-contain"
+            className="relative z-10 h-full w-[84vw] max-w-[320px] flex flex-col bg-[#141416]/94 backdrop-blur-2xl border-r border-white/[0.09] shadow-[20px_0_60px_rgba(0,0,0,0.65)] px-4 overflow-y-auto overscroll-contain transition-[padding] duration-200"
           >
             {/* Top Bar: Brand & Close */}
             <div className="flex items-center justify-between pb-5 mb-5 border-b border-white/[0.07] shrink-0">
