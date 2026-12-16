@@ -6,6 +6,7 @@ import { GlobalAudioPlayer } from "./components/GlobalAudioPlayer";
 import { LandscapeBlocker } from "./components/LandscapeBlocker";
 import { GameArea } from "./components/layout/GameArea";
 import { ModalsManager } from "./components/layout/ModalsManager";
+import { AppSidebar } from "./components/layout/AppSidebar";
 import { ImageModal } from "./components/common/ImageModal";
 import { TransitionLoader } from "./components/layout/TransitionLoader";
 import PWAInstallBanner from "./components/PWAInstallBanner";
@@ -45,6 +46,7 @@ import { flushNotificationQueue } from "./lib/clientPush";
 import { useWordGridStore } from "./store/useWordGridStore";
 import { generateShareText } from "./lib/share";
 import { autoCreateWeeklyBotChallenge } from "./services/dailyBotChallengeService";
+import { prefetchPreviousWords } from "./services/previousWordsService";
 
 const TutorialModal = safeLazy(() => import("./components/TutorialModal").then(m => ({ default: m.TutorialModal })));
 const WordupTutorialModal = safeLazy(() => import("./wordup/components/WordupTutorialModal").then(m => ({ default: m.WordupTutorialModal })));
@@ -281,6 +283,11 @@ function MainApp() {
 
   const showNotifications = useAppStore(s => s.showNotifications);
   const setShowNotifications = useAppStore(s => s.setShowNotifications);
+
+  const isSidebarOpen = useAppStore(s => s.isSidebarOpen);
+  const setIsSidebarOpen = useAppStore(s => s.setSidebarOpen);
+  const isPreviousWordsOpen = useAppStore(s => s.isPreviousWordsOpen);
+  const setIsPreviousWordsOpen = useAppStore(s => s.setPreviousWordsOpen);
 
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [moreGameMode, setMoreGameMode] = useState<'select' | 'wordup' | 'wordgrid' | 'upscramble' | 'wordscramble'>('select');
@@ -806,6 +813,8 @@ function MainApp() {
     isStatsOpen ||
     isSettingsOpen ||
     isInfoOpen ||
+    isSidebarOpen ||
+    isPreviousWordsOpen ||
     isWordUpOpen ||
     isNotificationsOpen ||
     isAuthOpen ||
@@ -1128,6 +1137,20 @@ function MainApp() {
   }, [activeDailyMarathons]);
 
 
+  const handleCloseSidebar = useCallback(() => setIsSidebarOpen(false), [setIsSidebarOpen]);
+  const handleOpenPreviousWords = useCallback(() => setIsPreviousWordsOpen(true), [setIsPreviousWordsOpen]);
+  const handlePrefetchPreviousWords = useCallback(() => {
+    void import("./components/tools/PreviousWordsModal");
+    prefetchPreviousWords(!!user, date);
+  }, [user, date]);
+  const handlePrefetchWordUp = useCallback(() => {
+    handlePrefetchTab("wordup");
+  }, [handlePrefetchTab]);
+  const handleNavigateWordUp = useCallback(() => {
+    handleNavigation("wordup");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeNavigationItem, user, date]);
+
   if (!isTrustedBoot && (!isHydrated || isLoadingDate || isAuthLoading)) {
     return (
       <AppLoadingSkeleton />
@@ -1162,6 +1185,7 @@ function MainApp() {
       hideNavigation={(isChallengeContextActive && isPlayingChallenge) || isBattlePlaying || isFreePlayOpen || (activeNavigationItem === "more" && (moreGameMode === "wordscramble" || moreGameMode === "wordgrid"))}
       headerProps={{
         hideGameplayActions: activeNavigationItem !== "play",
+        onOpenSidebar: () => setIsSidebarOpen(true),
         onOpenSettings: () => setIsSettingsOpen(true),
         onOpenSearch: () => setIsSettingsOpen(true),
         onOpenInfo: () => setIsInfoOpen(true),
@@ -1456,6 +1480,17 @@ function MainApp() {
         </div>
       </div>
 
+      <AppSidebar
+        isOpen={isSidebarOpen}
+        onClose={handleCloseSidebar}
+        onNavigateWordUp={handleNavigateWordUp}
+        onOpenPreviousWords={handleOpenPreviousWords}
+        onPrefetchPreviousWords={handlePrefetchPreviousWords}
+        onPrefetchWordUp={handlePrefetchWordUp}
+        wordupUnreadCount={wordupUnreadCount}
+        isAuthenticated={!!user}
+      />
+
       <ModalsManager
         modals={{
           isSettingsOpen,
@@ -1464,6 +1499,7 @@ function MainApp() {
           isChallengeOpen,
           isNotificationsOpen: showNotifications,
           isAuthOpen,
+          isPreviousWordsOpen,
         }}
         actions={{
           setSettingsOpen: setIsSettingsOpen,
@@ -1478,6 +1514,7 @@ function MainApp() {
           },
           setNotificationsOpen: setIsNotificationsOpen,
           setAuthOpen: setIsAuthOpen,
+          setPreviousWordsOpen: setIsPreviousWordsOpen,
         }}
         gameContext={{
           user: user as AppUser,

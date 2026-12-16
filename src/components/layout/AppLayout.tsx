@@ -11,6 +11,7 @@ import type { SyncStatus } from '../../types/game';
 
 export interface AppLayoutHeaderProps {
     onOpenSettings: () => void;
+    onOpenSidebar?: () => void;
     onOpenSearch?: () => void;
     onOpenInfo?: () => void;
     onOpenWeeklyWrapped?: () => void;

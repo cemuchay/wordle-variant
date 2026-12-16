@@ -1,6 +1,7 @@
-import { HelpCircle, RotateCcw, SettingsIcon, } from 'lucide-react';
+import { HelpCircle, PanelLeft, RotateCcw, SettingsIcon } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useConfirmation } from '../../hooks/useConfirmation';
+import { useAppStore } from '../../store/useAppStore';
 import type { SyncStatus } from '../../types/game';
 import { ProtectedAvatar } from '../chat/ProtectedAvatar';
 import { NotificationBell } from '../notifications/NotificationBell';
@@ -11,6 +12,7 @@ import { ActivityStarBadge } from '../common/ActivityStarBadge';
 
 interface AppHeaderProps {
     onOpenSettings: () => void;
+    onOpenSidebar?: () => void;
     onOpenSearch?: () => void;
     onOpenInfo?: () => void;
     onOpenWeeklyWrapped?: () => void;
@@ -34,6 +36,7 @@ const ICON_SIZE = 20;
 
 export const AppHeader = ({
     onOpenSettings,
+    onOpenSidebar,
     onOpenInfo,
     onOpenWeeklyWrapped,
     onReset,
@@ -46,6 +49,18 @@ export const AppHeader = ({
 }: AppHeaderProps) => {
     const { user, signOut } = useAuth();
     const { ask } = useConfirmation();
+    const isSidebarOpen = useAppStore((s) => s.isSidebarOpen);
+    const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
+    const setHeaderMenuOpen = useAppStore((s) => s.setHeaderMenuOpen);
+
+    const handleOpenSidebar = () => {
+        setHeaderMenuOpen(false);
+        if (onOpenSidebar) {
+            onOpenSidebar();
+        } else {
+            setSidebarOpen(true);
+        }
+    };
 
     const handleSignOut = async () => {
         const confirmed = await ask({
@@ -63,13 +78,21 @@ export const AppHeader = ({
     return (
         <header className="w-full max-w-lg mx-auto flex flex-col gap-2 mb-2 shrink-0 pt-2">
             <div className="w-full flex items-center justify-between gap-1 h-10 py-1 px-2 bg-white/5 rounded-2xl border border-white/10">
-                {/* Left Side: Logo & Sync Status */}
+                {/* Left Side: Sidebar Trigger & Sync Status */}
                 <div className="flex items-center gap-1.5 min-w-0">
-                    <div className="bg-correct/10 px-1.5 py-0.5 rounded-lg border border-correct/20 shrink-0">
-                        <h1 className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-white">
-                            V<span className="hidden sm:inline">ariant</span><span className="text-correct">.</span>
-                        </h1>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={handleOpenSidebar}
+                        aria-label="Open sidebar menu"
+                        aria-expanded={isSidebarOpen}
+                        title="Menu"
+                        className="flex items-center justify-center h-7 w-7 sm:w-auto sm:px-2 sm:gap-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] active:scale-95 border border-white/[0.12] text-white/90 hover:text-white transition-all duration-150 shrink-0 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                    >
+                        <PanelLeft size={15} className="shrink-0" />
+                        <span className="hidden sm:inline text-[11px] font-semibold tracking-tight text-white/90">
+                            Menu
+                        </span>
+                    </button>
                     <CloudSyncMenu status={syncStatus} onRetry={onRetrySync} />
                 </div>
 

@@ -12,6 +12,7 @@ const AnnouncementModal = safeLazy(() => import('../AnnouncementModal').then(m =
 const NotificationModal = safeLazy(() => import('../notifications/NotificationModal').then(m => ({ default: m.NotificationModal })));
 const AuthModal = safeLazy(() => import('../AuthModal').then(m => ({ default: m.AuthModal })));
 const UserProfileModal = safeLazy(() => import('../UserProfileModal').then(m => ({ default: m.UserProfileModal })));
+const PreviousWordsModal = safeLazy(() => import('../tools/PreviousWordsModal').then(m => ({ default: m.PreviousWordsModal })));
 
 import { useAnnouncements } from '../../hooks/useAnnouncements';
 import { usePollAnnouncements } from '../../hooks/usePollAnnouncements';
@@ -27,6 +28,7 @@ interface ModalsManagerProps {
         isChallengeOpen: boolean;
         isNotificationsOpen: boolean;
         isAuthOpen: boolean;
+        isPreviousWordsOpen?: boolean;
     };
     actions: {
         setSettingsOpen: (open: boolean) => void;
@@ -35,6 +37,7 @@ interface ModalsManagerProps {
         setChallengeOpen: (open: boolean) => void;
         setNotificationsOpen: (open: boolean) => void;
         setAuthOpen: (open: boolean) => void;
+        setPreviousWordsOpen?: (open: boolean) => void;
     };
     gameContext: {
         isGameOver: boolean;
@@ -76,6 +79,7 @@ export const ModalsManager = ({
     useEffect(() => {
         if (modals.isSettingsOpen) setActiveSection('settings-modal');
         else if (modals.isInfoOpen) setActiveSection('info-modal');
+        else if (modals.isPreviousWordsOpen) setActiveSection('previous-words-modal');
         else if (modals.isStatsOpen) setActiveSection('stats-modal');
         else if (modals.isChallengeOpen) setActiveSection('challenge-modal');
         else if (modals.isNotificationsOpen) setActiveSection('notifications-modal');
@@ -91,6 +95,7 @@ export const ModalsManager = ({
     }, [
         modals.isSettingsOpen,
         modals.isInfoOpen,
+        modals.isPreviousWordsOpen,
         modals.isStatsOpen,
         modals.isChallengeOpen,
         modals.isNotificationsOpen,
@@ -111,6 +116,7 @@ export const ModalsManager = ({
             isPollAnnouncementOpen ||
             modals.isSettingsOpen ||
             modals.isInfoOpen ||
+            modals.isPreviousWordsOpen ||
             modals.isStatsOpen ||
             modals.isChallengeOpen ||
             modals.isNotificationsOpen ||
@@ -215,6 +221,15 @@ export const ModalsManager = ({
                 <AuthModal
                     isOpen={modals.isAuthOpen}
                     onClose={() => actions.setAuthOpen(false)}
+                />
+            )}
+
+            {modals.isPreviousWordsOpen && actions.setPreviousWordsOpen && (
+                <PreviousWordsModal
+                    isOpen={modals.isPreviousWordsOpen}
+                    onClose={() => actions.setPreviousWordsOpen?.(false)}
+                    isAuthenticated={!!gameContext.user}
+                    gameDate={gameContext.date}
                 />
             )}
 
