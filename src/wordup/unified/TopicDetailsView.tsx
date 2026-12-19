@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Swords, UserPlus, Search, ChevronLeft, ChevronRight, Play, Users, Flame, PauseCircle, Trash2, Eye, X, Bookmark, Sparkles, Trophy, Crown } from "lucide-react";
 import { fetchTopicPreviewMedia, type TopicPreviewMedia } from "../shared/topicPreviewMedia";
 import { CATEGORIES } from "../shared/constants";
 import { CATEGORY_STYLE_MAP, DEFAULT_STYLE } from "../shared/categorySelectConstants";
 import { type ProfileStats, type TopicCategoryProgress } from "../shared/types";
+import { pickTopicDetailsNudge, recordNudgeFeedback } from "../shared/topicAffinityService";
 import { type PausedMatch } from "../shared/pauseStorage";
 import { RankingView } from "../shared/RankingView";
 import { WordUpAvatar } from "../shared/WordUpAvatar";
@@ -63,9 +64,11 @@ interface TopicDetailsViewProps {
    currentUser: any;
    userStats: ProfileStats | null;
    topicProgress?: TopicCategoryProgress | null;
+   topicProgressMap?: Record<string, TopicCategoryProgress>;
    getRankColor: (rankName: string) => string;
    allProfiles: any[];
    onPlayLive: () => void;
+   onPlaySuggestedTopic?: (catId: string) => void;
    onChallengePlayer: (targetUser: any) => void;
    onPlayBot?: () => void;
    onPlayMarathon?: () => void;
@@ -79,8 +82,10 @@ export const TopicDetailsView = ({
    onBack,
    currentUser,
    topicProgress,
+   topicProgressMap,
    allProfiles,
    onPlayLive,
+   onPlaySuggestedTopic,
    onChallengePlayer,
    onPlayMarathon,
    pausedMatches = [],
@@ -132,6 +137,16 @@ export const TopicDetailsView = ({
    const isMathTopic =
       categoryId === "maths" || categoryId === "advanced_maths" || categoryId === "math_fundamentals";
    const managedTopicConfig = getTopicMasteryConfig(categoryId);
+   const upNextNudge = useMemo(
+      () =>
+         onPlaySuggestedTopic
+            ? pickTopicDetailsNudge({
+                 currentCategory: categoryId,
+                 topicProgressMap,
+              })
+            : null,
+      [categoryId, topicProgressMap, onPlaySuggestedTopic],
+   );
 
    const { triggerToast } = useApp();
    const { createMatch } = useAsyncMatchmaking(currentUser, categoryId, triggerToast);
@@ -1167,6 +1182,31 @@ export const TopicDetailsView = ({
                               </motion.div>
                            )}
                         </AnimatePresence>
+
+                        {upNextNudge && onPlaySuggestedTopic && (() => {
+                           const upNextStyle = CATEGORY_STYLE_MAP[upNextNudge.categoryId] || DEFAULT_STYLE;
+                           return (
+                              <button
+                                 type="button"
+                                 onClick={() => {
+                                    recordNudgeFeedback(upNextNudge.categoryId, "accepted", currentUser?.id ?? null);
+                                    onPlaySuggestedTopic(upNextNudge.categoryId);
+                                 }}
+                                 className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition-all cursor-pointer active:scale-99"
+                              >
+                                 <div className="flex items-center gap-2 min-w-0">
+                                    <span className="text-sm shrink-0">{upNextStyle.emoji}</span>
+                                    <span className="text-[11px] font-black uppercase tracking-wider text-white/80 truncate">
+                                       {upNextNudge.promptText}
+                                    </span>
+                                 </div>
+                                 <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-[#E85151] shrink-0">
+                                    <Play size={10} fill="currentColor" />
+                                    <span>Play</span>
+                                 </span>
+                              </button>
+                           );
+                        })()}
                      </div>
 
                      {/* RIGHT COLUMN: Dedicated Topic Rankings Column (Always visible on desktop; tab-switched on mobile) */}

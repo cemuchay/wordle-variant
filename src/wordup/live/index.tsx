@@ -68,7 +68,7 @@ export const LiveView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }: 
    const setQuestions = useLiveStore((s) => s.setQuestions);
 
    const { getSyncedNow } = useServerTime();
-   const { userStats, getRankColor, recordMatchResult } = useWordUpProfile(effectiveUser);
+   const { userStats, topicProgressMap, playHabits, getRankColor, recordMatchResult } = useWordUpProfile(effectiveUser);
 
    const [soundEnabled, setSoundEnabled] = useState(wordupAudio.isEnabled());
 
@@ -609,6 +609,18 @@ export const LiveView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }: 
                   role={role} rematchState={rematchState} rematchCountdown={rematchCountdown}
                   showRematchButton={showRematchButton} sendRematch={sendRematch}
                   acceptRematch={() => acceptRematch(onMatchFound)}
+                  topicProgressMap={topicProgressMap}
+                  playHabits={playHabits}
+                  userId={effectiveUser?.id ?? null}
+                  onPlaySuggestedTopic={(targetCatId) => {
+                     manualExitRef.current = false;
+                     engineCleanupRef.current?.();
+                     setCategory(targetCatId);
+                     safeLocalStorage.setItem("wordup_last_category", targetCatId);
+                     resetGame();
+                     setView("connecting");
+                     startMatchmaking(false);
+                  }}
                />
             )}
          </AnimatePresence>
@@ -616,10 +628,10 @@ export const LiveView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }: 
          {view !== "menu" && view !== "battle" && (
             <button
                onClick={handleToggleSound}
-               className="absolute top-4 right-4 z-10 p-2 rounded-xl bg-black/20 hover:bg-black/40 border border-white/10 text-gray-400 hover:text-white transition-all cursor-pointer"
+               className="absolute top-3 right-3 z-10 p-1.5 rounded-xl bg-black/25 hover:bg-black/45 border border-white/10 text-gray-400 hover:text-white transition-all cursor-pointer"
                title="Toggle Sound"
             >
-               {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+               {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
             </button>
          )}
       </div>

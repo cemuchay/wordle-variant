@@ -54,7 +54,7 @@ import {
 
 type Status = "idle" | "countdown" | "playing" | "reveal" | "gameover";
 type GameType = "live" | "live-bot";
-export type RematchState = "idle" | "sent" | "received" | "declined" | "expired";
+export type RematchState = "idle" | "sent" | "received" | "accepted" | "declined" | "expired";
 
 interface EngineProps {
     gameType: GameType;
@@ -501,7 +501,7 @@ export function useGameEngine(props: EngineProps) {
                     stopRematchInterval();
                     stopBotRematchTimer();
                     setShowRematchButton(false);
-                    setRematchState((cur) => (cur === "declined" ? "declined" : "expired"));
+                    setRematchState((cur) => (cur === "declined" || cur === "accepted" ? cur : "expired"));
                     return 0;
                 }
                 return prev - 1;
@@ -1013,8 +1013,8 @@ export function useGameEngine(props: EngineProps) {
                     stopRematchInterval();
                     consecutiveRematchesRef.current += 1;
                     isBotRematchPendingRef.current = true;
-                    setRematchState("idle");
-                    rematchStateRef.current = "idle";
+                    setRematchState("accepted");
+                    rematchStateRef.current = "accepted";
                     const newMatchId = `bot-match-${crypto.randomUUID()}`;
                     triggerToast(`🔥 ${oppName} accepted your rematch!`, TOAST_DURATION.DEFAULT);
                     onRematchAccepted(newMatchId, "player1");
@@ -1039,6 +1039,8 @@ export function useGameEngine(props: EngineProps) {
 
     const acceptRematch = useCallback(
         async (onMatchFoundCb?: (mId: string, role: "player1" | "player2") => void) => {
+            if (rematchStateRef.current === "accepted") return;
+
             const isBot =
                 gameTypeRef.current === "live-bot" ||
                 Boolean(matchDataRef.current?.is_bot_match);
@@ -1049,8 +1051,8 @@ export function useGameEngine(props: EngineProps) {
             if (isBot) {
                 consecutiveRematchesRef.current += 1;
                 isBotRematchPendingRef.current = true;
-                setRematchState("idle");
-                rematchStateRef.current = "idle";
+                setRematchState("accepted");
+                rematchStateRef.current = "accepted";
                 const newMatchId = `bot-match-${crypto.randomUUID()}`;
                 if (onMatchFoundCb) {
                     onMatchFoundCb(newMatchId, "player1");
@@ -1063,8 +1065,8 @@ export function useGameEngine(props: EngineProps) {
             if (!channelRef.current || !roleRef.current || !matchDataRef.current) return;
 
             const newMatchId = `rematch-${crypto.randomUUID()}`;
-            setRematchState("idle");
-            rematchStateRef.current = "idle";
+            setRematchState("accepted");
+            rematchStateRef.current = "accepted";
 
             channelRef.current.send({
                 type: "broadcast",
@@ -1177,6 +1179,8 @@ export function useGameEngine(props: EngineProps) {
             }
         }
         setPhase("idle");
+        setRematchState("idle");
+        rematchStateRef.current = "idle";
         useLiveStore.getState().setView("menu");
         useLiveStore.getState().resetGame();
     }, [stopAllTimers]);
@@ -1184,6 +1188,8 @@ export function useGameEngine(props: EngineProps) {
     const purgeAndReset = useCallback(async () => {
         stopAllTimers();
         setPhase("idle");
+        setRematchState("idle");
+        rematchStateRef.current = "idle";
     }, [stopAllTimers]);
 
     // ══════════════════════════════════════════════════════════════════
@@ -1195,8 +1201,10 @@ export function useGameEngine(props: EngineProps) {
             setPhase("idle");
             stopBotRematchTimer();
             stopRematchInterval();
-            setRematchState("idle");
-            rematchStateRef.current = "idle";
+            if (rematchStateRef.current !== "accepted") {
+                setRematchState("idle");
+                rematchStateRef.current = "idle";
+            }
             setShowRematchButton(false);
 
             const loadStart = Date.now();
@@ -1382,7 +1390,11 @@ export function useGameEngine(props: EngineProps) {
                     .select("*")
                     .eq("id", mId)
                     .single();
-                if (!match) return;
+                if (!match) {
+                    setRematchState("idle");
+                    rematchStateRef.current = "idle";
+                    return;
+                }
                 matchData = match;
                 questions = await decryptMatchQuestions(match);
                 void import("../../shared/questionHistoryService").then(({ recordPlayedQuestions }) => {
@@ -1488,6 +1500,8 @@ export function useGameEngine(props: EngineProps) {
                 await new Promise((resolve) => setTimeout(resolve, remainingDelay));
             }
 
+            setRematchState("idle");
+            rematchStateRef.current = "idle";
             setPhase("countdown");
 
             // ── Supabase Realtime Channel Registration for Live PvP ──
@@ -1532,8 +1546,9 @@ export function useGameEngine(props: EngineProps) {
                     .on("broadcast", { event: "rematch_accepted" }, ({ payload }) => {
                         const opponentRole = activeRole === "player1" ? "player2" : "player1";
                         if (payload.role === opponentRole && payload.newMatchId) {
-                            setRematchState("idle");
-                            rematchStateRef.current = "idle";
+                            stopRematchInterval();
+                            setRematchState("accepted");
+                            rematchStateRef.current = "accepted";
                             const nextRole = activeRole === "player1" ? "player2" : "player1";
                             onRematchAccepted(payload.newMatchId, nextRole);
                         }

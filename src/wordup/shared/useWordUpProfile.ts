@@ -2,10 +2,12 @@ import { useState, useCallback, useEffect } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { fetchWithRetry } from "../../utils/fetchWithRetry";
 import {
+   type PlayHabitsState,
    type ProfileStats,
    type RecordedMatchReward,
    type TopicCategoryProgress,
 } from "./types";
+import { syncAffinityFromCloud } from "./topicAffinityService";
 import { HIDDEN_MMR, RANKS } from "../../constants/wordup";
 import { computeNextWinStreak, type MatchOutcome } from "./streakUtils";
 import {
@@ -51,6 +53,10 @@ export interface RecordMatchResultParams {
 export const useWordUpProfile = (user: { id: string } | null) => {
    const [userStats, setUserStats] = useState<ProfileStats | null>(null);
    const [topicProgressMap, setTopicProgressMap] = useState<Record<string, TopicCategoryProgress>>({});
+   const [playHabits, setPlayHabits] = useState<PlayHabitsState>({
+      recent_sequence: [],
+      nudge_state: {},
+   });
    const [monthlyTotalXp, setMonthlyTotalXp] = useState<number>(0);
 
    const fetchTopicProgress = useCallback(async (userId: string) => {
@@ -78,9 +84,25 @@ export const useWordUpProfile = (user: { id: string } | null) => {
                   current_win_streak: Number(row.current_win_streak) || 0,
                   max_win_streak: Number(row.max_win_streak) || 0,
                   rating: clampHiddenMmr(row.rating),
+                  total_questions: Number(row.total_questions) || 0,
+                  correct_questions: Number(row.correct_questions) || 0,
+                  total_correct_time_ms: Number(row.total_correct_time_ms) || 0,
+                  recent_matches: Array.isArray(row.recent_matches) ? row.recent_matches : [],
+                  last_played_at: row.last_played_at ?? null,
                };
             }
+            const parsedHabits: PlayHabitsState = {
+               recent_sequence: Array.isArray(parsed?.play_habits?.recent_sequence)
+                  ? parsed.play_habits.recent_sequence
+                  : [],
+               nudge_state:
+                  parsed?.play_habits?.nudge_state && typeof parsed.play_habits.nudge_state === "object"
+                     ? parsed.play_habits.nudge_state
+                     : {},
+            };
+            const synced = syncAffinityFromCloud(map, parsedHabits);
             setTopicProgressMap(map);
+            setPlayHabits(synced.playHabits);
             setMonthlyTotalXp(Number(parsed?.total_monthly_xp) || 0);
             return { map, totalMonthlyXp: Number(parsed?.total_monthly_xp) || 0 };
          }
@@ -108,9 +130,16 @@ export const useWordUpProfile = (user: { id: string } | null) => {
                current_win_streak: Number(row.current_win_streak) || 0,
                max_win_streak: Number(row.max_win_streak) || 0,
                rating: clampHiddenMmr(row.rating),
+               total_questions: Number(row.total_questions) || 0,
+               correct_questions: Number(row.correct_questions) || 0,
+               total_correct_time_ms: Number(row.total_correct_time_ms) || 0,
+               recent_matches: Array.isArray(row.recent_matches) ? row.recent_matches : [],
+               last_played_at: row.last_played_at ?? null,
             };
          }
+         const synced = syncAffinityFromCloud(map);
          setTopicProgressMap(map);
+         setPlayHabits(synced.playHabits);
          return { map, totalMonthlyXp: 0 };
       } catch (err) {
          console.warn("fetchTopicProgress failed:", err);
@@ -437,6 +466,7 @@ export const useWordUpProfile = (user: { id: string } | null) => {
    return {
       userStats,
       topicProgressMap,
+      playHabits,
       monthlyTotalXp,
       getRankColor,
       recordMatchResult,

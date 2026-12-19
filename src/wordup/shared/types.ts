@@ -36,6 +36,32 @@ export interface ProfileStats {
    bot_personality?: any;
 }
 
+export interface TopicRecentMatch {
+   id: string;
+   ts: number;
+   totalQ: number;
+   correctQ: number;
+   avgCorrectTimeSec: number | null;
+   outcome: "win" | "loss" | "tie";
+   perfect: boolean;
+}
+
+export interface NudgeFeedbackState {
+   last_shown_at?: number;
+   last_accepted_at?: number;
+   last_dismissed_at?: number;
+   last_category?: string;
+   total_shown?: number;
+   total_accepted?: number;
+   total_dismissed?: number;
+   cooldown_by_category?: Record<string, number>;
+}
+
+export interface PlayHabitsState {
+   recent_sequence: string[];
+   nudge_state: NudgeFeedbackState;
+}
+
 export interface TopicCategoryProgress {
    category: string;
    xp: number;
@@ -49,6 +75,11 @@ export interface TopicCategoryProgress {
    current_win_streak: number;
    max_win_streak: number;
    rating: number;
+   total_questions?: number;
+   correct_questions?: number;
+   total_correct_time_ms?: number;
+   recent_matches?: TopicRecentMatch[];
+   last_played_at?: string | null;
 }
 
 export type LeaderboardTimeframe = "monthly" | "all_time";

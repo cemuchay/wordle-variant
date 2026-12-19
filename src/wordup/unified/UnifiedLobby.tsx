@@ -20,7 +20,9 @@ import { CATEGORY_STYLE_MAP, DEFAULT_STYLE, getTopFrequentCategories, loadClickD
 import { CategorySelectModal } from "../shared/CategorySelectModal";
 import { CATEGORIES } from "../shared/constants";
 import { RankingView } from "../shared/RankingView";
-import { type ProfileStats, type TopicCategoryProgress } from "../shared/types";
+import { type PlayHabitsState, type ProfileStats, type TopicCategoryProgress } from "../shared/types";
+import { hydrateAffinityFromHistory } from "../shared/topicAffinityService";
+import SubtleTopicNudgePopup from "./components/SubtleTopicNudgePopup";
 import { type PausedMatch } from "../shared/pauseStorage";
 import { formatXp, getLevelFromXp, getLevelTierClasses } from "../shared/quizupRanking";
 import PendingGamesSection from "./components/PendingGamesSection";
@@ -34,6 +36,7 @@ type TabId = "home" | "live" | "async" | "rankings" | "history";
 interface UnifiedLobbyProps {
    userStats: ProfileStats | null;
    topicProgressMap?: Record<string, TopicCategoryProgress>;
+   playHabits?: PlayHabitsState | null;
    monthlyTotalXp?: number;
    getRankColor: (rankName: string) => string;
    allProfiles: any[];
@@ -67,6 +70,7 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
 export const UnifiedLobby = ({
    userStats,
    topicProgressMap = {},
+   playHabits = null,
    monthlyTotalXp = 0,
    getRankColor,
    allProfiles,
@@ -214,6 +218,13 @@ export const UnifiedLobby = ({
    const allHistory = [...(historyMatches || []), ...(asyncHistoryMatches || [])]
       .sort((a, b) => new Date(b.completed_at || b.created_at).getTime() - new Date(a.completed_at || a.created_at).getTime());
 
+   // Hydrate local affinity cache from recent server history for instant day-1 accuracy signals
+   useEffect(() => {
+      if (currentUser?.id && allHistory.length > 0) {
+         hydrateAffinityFromHistory(allHistory, currentUser.id);
+      }
+   }, [currentUser?.id, historyMatches, asyncHistoryMatches]); // eslint-disable-line react-hooks/exhaustive-deps
+
    if (selectedCategoryId) {
       return (
          <TopicDetailsView
@@ -226,9 +237,11 @@ export const UnifiedLobby = ({
             currentUser={currentUser}
             userStats={userStats}
             topicProgress={topicProgressMap[selectedCategoryId] ?? null}
+            topicProgressMap={topicProgressMap}
             getRankColor={getRankColor}
             allProfiles={allProfiles}
             onPlayLive={() => onPlayLive(selectedCategoryId, false)}
+            onPlaySuggestedTopic={(targetCatId) => onPlayLive(targetCatId, false)}
             onChallengePlayer={onPlayAsyncTurn}
             onPlayBot={() => onPlayLive(selectedCategoryId, true)}
             onPlayMarathon={() => onPlayMarathon?.(selectedCategoryId)}
@@ -893,6 +906,14 @@ export const UnifiedLobby = ({
                )}
             </AnimatePresence>
          </div>
+         {/* Subtle, frequency-capped floating mini-popup (1-click launches match) */}
+         <SubtleTopicNudgePopup
+            active={activeTab === "home" && !selectedCategoryId && pendingCount === 0 && pausedMatches.length === 0}
+            userId={currentUser?.id ?? null}
+            topicProgressMap={topicProgressMap}
+            playHabits={playHabits}
+            onPlayTopic={(targetCatId) => onPlayLive(targetCatId, false)}
+         />
       </motion.div>
    );
 };

@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Award, Bookmark, Sparkles, Trophy } from "lucide-react";
+import { Award, ArrowLeft, Bookmark, Play, Sparkles, Trophy } from "lucide-react";
 import { useAsyncStore } from "../store/useAsyncStore";
 import { BOT_PROFILES } from "../../../utils/wordupQuestionGenerator";
 import { WordUpAvatar } from "../../shared/WordUpAvatar";
@@ -15,6 +15,7 @@ import {
    getQuizUpTopicTitle,
 } from "../../shared/quizupRanking";
 import { CATEGORIES } from "../../shared/constants";
+import { recordTopicMatchAffinity } from "../../shared/topicAffinityService";
 import { InlineCodeText } from "../../shared/CodePromptRenderer";
 import FormulaRenderer from "../../shared/FormulaRenderer";
 import QuestionMediaTile from "../../shared/QuestionMediaTile";
@@ -165,7 +166,21 @@ export const GameOverView = ({
             myAnswersList,
          );
       }
-   }, [matchData, questions, isEnglishMatch, isMathMatch, managedTopicId, myAnswersList]);
+
+      if (matchData.status === "completed" && myAnswersList.length > 0 && matchData.category) {
+         const mySc = isP1 ? Number(matchData.p1_score) || 0 : Number(matchData.p2_score) || 0;
+         const oppSc = isP1 ? Number(matchData.p2_score) || 0 : Number(matchData.p1_score) || 0;
+         const outcome: "win" | "loss" | "tie" =
+            mySc > oppSc ? "win" : mySc < oppSc ? "loss" : "tie";
+         recordTopicMatchAffinity({
+            userId: myProfile?.id ?? null,
+            matchId: String(matchData.id || `${matchData.category}-${Date.now()}`),
+            category: String(matchData.category),
+            answers: myAnswersList,
+            outcome,
+         });
+      }
+   }, [matchData, questions, isEnglishMatch, isMathMatch, managedTopicId, myAnswersList, isP1, myProfile?.id]);
 
    if (!matchData) return null;
 
@@ -215,75 +230,109 @@ export const GameOverView = ({
 
    return (
       <motion.div
-         initial={{ opacity: 0, scale: 0.95 }}
+         initial={{ opacity: 0, scale: 0.97 }}
          animate={{ opacity: 1, scale: 1 }}
-         className="flex flex-col flex-1 justify-center gap-6 py-2"
+         className="flex flex-col flex-1 gap-3 px-3 pt-3 pb-5"
       >
-         <div className="text-center space-y-1">
-            <Award size={48} className={`mx-auto animate-bounce ${statusTextClass}`} />
-            <h2 className={`text-2xl font-black uppercase tracking-wider ${statusTextClass}`}>
-               {!isCompleted ? "Challenge Pending" : isWinner ? "Victory!" : isDraw ? "Draw!" : "Defeat"}
-            </h2>
-            <p className="text-xs text-white/60 uppercase tracking-widest font-black">
-               {!isCompleted ? "Waiting for Opponent" : "Match Completed"}
-            </p>
+         {/* Top Quick-Navigation Bar */}
+         <div className="flex items-center justify-between gap-2 pr-10 shrink-0">
+            <button
+               type="button"
+               onClick={() => setView("menu")}
+               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/8 hover:bg-white/15 border border-white/10 text-white/85 hover:text-white text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer active:scale-96"
+            >
+               <ArrowLeft size={13} />
+               <span>Return to Lobby</span>
+            </button>
          </div>
 
-         {/* Side-by-Side Scores */}
-         <div className="grid grid-cols-2 gap-4 bg-white/5 border border-white/10 rounded-2xl p-4 text-center">
-            <div className="flex flex-col items-center justify-center gap-1.5">
-               <WordUpAvatar
-                  src={myAvatarUrl}
-                  username={myUsername}
-                  className="w-10 h-10 rounded-full"
-               />
-               <p className="text-[10px] text-white/40 font-black uppercase">You</p>
-               <p className="text-2xl font-black text-white">{myScore} pts</p>
+         {/* Unified Compact Match Hero + Horizontal Scores */}
+         <div className="bg-white/5 border border-white/10 rounded-2xl p-3 space-y-2.5">
+            <div className="flex items-center gap-2.5">
+               <div className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 ${statusColor}`}>
+                  <Award size={18} className={statusTextClass} />
+               </div>
+               <div className="min-w-0 text-left">
+                  <h2 className={`text-lg font-black uppercase tracking-wider leading-none ${statusTextClass}`}>
+                     {!isCompleted ? "Challenge Pending" : isWinner ? "Victory!" : isDraw ? "Draw!" : "Defeat"}
+                  </h2>
+                  <p className="text-[9px] text-white/50 uppercase tracking-widest font-black mt-0.5">
+                     {!isCompleted ? "Waiting for Opponent" : "Match Completed"}
+                  </p>
+               </div>
             </div>
-            <div className="border-l border-white/10 flex flex-col items-center justify-center gap-1.5">
-               <WordUpAvatar
-                  src={opponentAvatarUrl}
-                  username={opponentName}
-                  className="w-10 h-10 rounded-full"
-               />
-               <p className="text-[10px] text-white/40 font-black uppercase">{opponentName}</p>
-               <p className="text-2xl font-black text-white">{oppScore} pts</p>
+
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 pt-2 border-t border-white/10">
+               <div className="flex items-center gap-2 min-w-0">
+                  <WordUpAvatar
+                     src={myAvatarUrl}
+                     username={myUsername}
+                     className="w-9 h-9 rounded-full shrink-0 border border-white/15"
+                  />
+                  <div className="min-w-0 text-left">
+                     <p className="text-[9px] text-white/45 font-black uppercase truncate">You</p>
+                     <p className="text-lg font-black text-white leading-tight tabular-nums">
+                        {myScore} <span className="text-[10px] font-bold text-white/45">pts</span>
+                     </p>
+                  </div>
+               </div>
+
+               <span className="text-[9px] font-black uppercase tracking-widest text-white/30 px-1.5">
+                  vs
+               </span>
+
+               <div className="flex items-center justify-end gap-2 min-w-0">
+                  <div className="min-w-0 text-right">
+                     <p className="text-[9px] text-white/45 font-black uppercase truncate">{opponentName}</p>
+                     <p className="text-lg font-black text-white leading-tight tabular-nums">
+                        {oppScore} <span className="text-[10px] font-bold text-white/45">pts</span>
+                     </p>
+                  </div>
+                  <WordUpAvatar
+                     src={opponentAvatarUrl}
+                     username={opponentName}
+                     className="w-9 h-9 rounded-full shrink-0 border border-white/15"
+                  />
+               </div>
             </div>
          </div>
 
-         {/* QuizUp Match XP & Level Progress */}
-         <div className={`border rounded-2xl p-4 space-y-3 ${statusColor}`}>
+         {/* Compact QuizUp Match XP & Level Progress */}
+         <div className={`border rounded-2xl p-3 space-y-2 ${statusColor}`}>
             {!isCompleted ? (
-               <p className="text-xs font-bold uppercase tracking-wider text-center">
+               <p className="text-[11px] font-bold uppercase tracking-wider text-center py-1">
                   Topic XP &amp; Monthly Rank will calculate upon completion
                </p>
             ) : (
                <>
                   <div className="flex items-center justify-between gap-2">
                      <div className="text-left">
-                        <p className="text-[10px] font-black uppercase tracking-widest text-white/65">
-                           {topicName} XP Earned
+                        <p className="text-[9px] font-black uppercase tracking-widest text-white/65">
+                           {topicName} XP
                         </p>
-                        <p className="text-2xl font-black text-white tabular-nums leading-tight">
+                        <p className="text-xl font-black text-white tabular-nums leading-tight">
                            +{formatXp(totalXpEarned)} XP
                         </p>
                      </div>
-                     {lastMatchReward && (
-                        <div className="text-right">
-                           <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-xl border inline-flex items-center gap-1 ${getLevelTierClasses(lastMatchReward.newLevel)}`}>
-                              {lastMatchReward.leveledUp && <Sparkles size={11} className="animate-pulse" />}
+                     <div className="flex items-center gap-1.5 shrink-0">
+                        {lastMatchReward && lastMatchReward.monthlyRank !== null && (
+                           <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase px-2 py-1 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-300 tabular-nums">
+                              <Trophy size={10} />
+                              #{lastMatchReward.monthlyRank}
+                           </span>
+                        )}
+                        {lastMatchReward && (
+                           <span className={`text-[10px] font-black uppercase px-2 py-1 rounded-xl border inline-flex items-center gap-1 ${getLevelTierClasses(lastMatchReward.newLevel)}`}>
+                              {lastMatchReward.leveledUp && <Sparkles size={10} className="animate-pulse" />}
                               Lv {lastMatchReward.newLevel}
                            </span>
-                           {unlockedTitle && (
-                              <p className="text-[9.5px] font-bold text-white/75 mt-1">{unlockedTitle}</p>
-                           )}
-                        </div>
-                     )}
+                        )}
+                     </div>
                   </div>
 
                   {lastMatchReward?.leveledUp && (
-                     <div className="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-2">
-                        <Sparkles size={13} className="text-amber-300" />
+                     <div className="px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5">
+                        <Sparkles size={12} className="text-amber-300" />
                         <span>
                            Level Up! Lv {lastMatchReward.oldLevel} → Lv {lastMatchReward.newLevel}
                         </span>
@@ -292,66 +341,65 @@ export const GameOverView = ({
 
                   {levelProgress && (
                      <div className="space-y-1 text-left">
-                        <div className="flex items-center justify-between text-[9.5px] font-bold text-white/70">
-                           <span className="uppercase tracking-wider">To Level {levelProgress.level + 1}</span>
+                        <div className="flex items-center justify-between text-[9px] font-bold text-white/70">
+                           <span className="uppercase tracking-wider">
+                              To Lv {levelProgress.level + 1}{unlockedTitle ? ` • ${unlockedTitle}` : ""}
+                           </span>
                            <span className="tabular-nums">
-                              {formatXp(levelProgress.xpIntoLevel)} / {formatXp(levelProgress.xpNeededForNextLevel)} XP
+                              {formatXp(levelProgress.xpIntoLevel)} / {formatXp(levelProgress.xpNeededForNextLevel)}
                            </span>
                         </div>
-                        <div className="w-full h-2 bg-black/35 rounded-full overflow-hidden">
-                           <div
-                              className="h-full rounded-full bg-linear-to-r from-[#E85151] to-amber-400 transition-all duration-700"
-                              style={{ width: `${levelProgress.progressPct}%` }}
+                        <div className="w-full h-1.5 bg-black/35 rounded-full overflow-hidden">
+                           <motion.div
+                              initial={{ width: "0%" }}
+                              animate={{ width: `${levelProgress.progressPct}%` }}
+                              transition={{ duration: 0.75, ease: "easeOut" }}
+                              className="h-full rounded-full bg-linear-to-r from-[#E85151] to-amber-400"
                            />
                         </div>
                      </div>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1 text-[9.5px] font-black uppercase tracking-wider">
-                     <span className="bg-black/30 border border-white/10 text-white/85 px-2 py-1 rounded-lg tabular-nums">
-                        Score +{matchScoreXp}
-                     </span>
-                     <span className="bg-black/30 border border-white/10 text-white/85 px-2 py-1 rounded-lg tabular-nums">
-                        Finish +{finishBonusXp}
-                     </span>
-                     {outcomeBonusXp > 0 && (
-                        <span className="bg-green-500/15 border border-green-400/30 text-green-400 px-2 py-1 rounded-lg tabular-nums">
-                           {isWinner ? "Win" : "Draw"} +{outcomeBonusXp}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5 text-[9px] font-black uppercase tracking-wider">
+                     <div className="flex flex-wrap items-center gap-1">
+                        <span className="bg-black/30 border border-white/10 text-white/80 px-1.5 py-0.5 rounded-md tabular-nums">
+                           Score +{matchScoreXp}
                         </span>
-                     )}
-                     {perfectBonusXp > 0 && (
-                        <span className="bg-amber-500/15 border border-amber-400/35 text-amber-300 px-2 py-1 rounded-lg tabular-nums">
-                           Perfect +{perfectBonusXp}
+                        <span className="bg-black/30 border border-white/10 text-white/80 px-1.5 py-0.5 rounded-md tabular-nums">
+                           Finish +{finishBonusXp}
                         </span>
-                     )}
-                     {streakBonusXp > 0 && (
-                        <span className="bg-[#E85151]/20 border border-[#E85151]/35 text-[#ff8787] px-2 py-1 rounded-lg tabular-nums">
-                           Streak +{streakBonusXp}
+                        {outcomeBonusXp > 0 && (
+                           <span className="bg-green-500/15 border border-green-400/30 text-green-400 px-1.5 py-0.5 rounded-md tabular-nums">
+                              {isWinner ? "Win" : "Draw"} +{outcomeBonusXp}
+                           </span>
+                        )}
+                        {perfectBonusXp > 0 && (
+                           <span className="bg-amber-500/15 border border-amber-400/35 text-amber-300 px-1.5 py-0.5 rounded-md tabular-nums">
+                              Perfect +{perfectBonusXp}
+                           </span>
+                        )}
+                        {streakBonusXp > 0 && (
+                           <span className="bg-[#E85151]/20 border border-[#E85151]/35 text-[#ff8787] px-1.5 py-0.5 rounded-md tabular-nums">
+                              Streak +{streakBonusXp}
+                           </span>
+                        )}
+                     </div>
+                     {lastMatchReward && lastMatchReward.monthlyRank !== null && (
+                        <span className="text-[9px] text-amber-300/90 font-black tabular-nums">
+                           {formatRankingMonthLabel(lastMatchReward.periodMonth, true)}: {formatXp(lastMatchReward.monthlyXp)} XP
                         </span>
                      )}
                   </div>
 
-                  {lastMatchReward && lastMatchReward.monthlyRank !== null && (
-                     <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
-                        <span className="text-white/70 flex items-center gap-1.5">
-                           <Trophy size={12} className="text-amber-400" />
-                           {formatRankingMonthLabel(lastMatchReward.periodMonth, true)} Rank
-                        </span>
-                        <span className="text-amber-300 tabular-nums">
-                           #{lastMatchReward.monthlyRank} in {topicName} ({formatXp(lastMatchReward.monthlyXp)} XP)
-                        </span>
-                     </div>
-                  )}
-
                   {rewards.subGameCount > 1 && (
-                     <div className="pt-2 border-t border-white/10 space-y-1.5 text-left">
-                        <p className="text-[10px] text-white/50 font-black uppercase tracking-wider text-center">
+                     <div className="pt-1.5 border-t border-white/10 space-y-1 text-left">
+                        <p className="text-[9px] text-white/50 font-black uppercase tracking-wider text-center">
                            Marathon Split ({rewards.subGameCount} Single Games)
                         </p>
-                        <div className="grid grid-cols-1 gap-1 text-[10px] font-bold">
+                        <div className="grid grid-cols-1 gap-1 text-[9.5px] font-bold">
                            {rewards.subGames.map((sg: any) => (
-                              <div key={sg.gameIndex} className="flex justify-between items-center bg-white/5 px-2.5 py-1.5 rounded-lg border border-white/5">
-                                 <span>Game {sg.gameIndex + 1} (Rounds {sg.roundRange[0]}-{sg.roundRange[1]}): <span className="text-white/60">{sg.myScore} vs {sg.oppScore} pts</span></span>
+                              <div key={sg.gameIndex} className="flex justify-between items-center bg-white/5 px-2 py-1 rounded-lg border border-white/5">
+                                 <span>Game {sg.gameIndex + 1} (R{sg.roundRange[0]}-{sg.roundRange[1]}): <span className="text-white/60">{sg.myScore} vs {sg.oppScore}</span></span>
                                  <span className={sg.outcome === "win" ? "text-green-500 font-extrabold" : sg.outcome === "draw" ? "text-yellow-500 font-extrabold" : "text-white/75 font-extrabold"}>
                                     +{sg.totalXp} XP
                                  </span>
@@ -364,17 +412,20 @@ export const GameOverView = ({
             )}
          </div>
 
-         {/* Play Again / Lobby */}
-         <div className="grid grid-cols-2 gap-3">
+         {/* Play Again / Lobby — ALWAYS ABOVE THE FOLD */}
+         <div className="grid grid-cols-2 gap-2.5">
             <button
+               type="button"
                onClick={() => setView("menu")}
-               className="bg-[#E85151] hover:bg-[#d44343] text-white font-black uppercase py-4 rounded-xl tracking-widest shadow-[0_4px_20px_rgba(232,81,81,0.3)] cursor-pointer hover:scale-102 active:scale-98 transition-all animate-pulse"
+               className="bg-[#E85151] hover:bg-[#d44343] text-white font-black uppercase py-3.5 rounded-xl tracking-widest shadow-[0_4px_20px_rgba(232,81,81,0.3)] cursor-pointer hover:scale-102 active:scale-98 transition-all text-xs flex items-center justify-center gap-1.5"
             >
-               Play Again
+               <Play size={13} fill="currentColor" />
+               <span>Play Again</span>
             </button>
             <button
+               type="button"
                onClick={() => setView("menu")}
-               className="bg-white/10 hover:bg-white/15 text-white font-black uppercase py-4 rounded-xl tracking-widest shadow-lg cursor-pointer hover:scale-102 active:scale-98 transition-all border border-white/10"
+               className="bg-white/10 hover:bg-white/15 text-white font-black uppercase py-3.5 rounded-xl tracking-wider shadow-lg cursor-pointer hover:scale-102 active:scale-98 transition-all border border-white/10 text-xs"
             >
                Return to Lobby
             </button>

@@ -46,7 +46,7 @@ export const WordUpContainer = ({
 
    const effectiveUser = authUser || guestUser;
 
-   const { userStats, topicProgressMap, monthlyTotalXp, getRankColor, fetchUserProfile } = useWordUpProfile(effectiveUser);
+   const { userStats, topicProgressMap, playHabits, monthlyTotalXp, getRankColor, fetchUserProfile } = useWordUpProfile(effectiveUser);
    const { loadPendingMatches } = useAsyncMatchmaking(effectiveUser, "mixed", triggerToast);
 
    const [pendingMatches, setPendingMatches] = useState<any[]>([]);
@@ -496,6 +496,7 @@ export const WordUpContainer = ({
             <UnifiedLobby
                userStats={userStats}
                topicProgressMap={topicProgressMap}
+               playHabits={playHabits}
                monthlyTotalXp={monthlyTotalXp}
                getRankColor={getRankColor}
                allProfiles={allProfiles}
