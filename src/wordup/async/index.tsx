@@ -19,8 +19,8 @@ import { BattleView } from "./components/BattleView";
 import { GameOverView } from "./components/GameOverView";
 import { VSPreview } from "../shared/VSPreview";
 import { CountdownView } from "./components/CountdownView";
-import { WORDUP_LIMITS, WORDUP_TIMEOUT } from "../../constants/wordup";
-import { RATING, XP } from "../../constants/wordup";
+import { HIDDEN_MMR, WORDUP_LIMITS, WORDUP_TIMEOUT } from "../../constants/wordup";
+import { clampHiddenMmr, extractSubGameInputsFromMatch } from "../shared/quizupRanking";
 import { safeLocalStorage } from "../../utils/storage";
 import formatUsername from '../../utils/formatUsername';
 import { TOAST_DURATION } from '../../constants/ui';
@@ -79,7 +79,7 @@ export const AsyncView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }:
    const challengeTimersRef = useRef<number[]>([]);
 
    const { getSyncedNow } = useServerTime();
-   const { userStats, getRankColor, updateStats } = useWordUpProfile(effectiveUser);
+   const { userStats, getRankColor, recordMatchResult } = useWordUpProfile(effectiveUser);
 
    const handleToggleSound = useCallback(() => {
       const newVal = !soundEnabled;
@@ -112,91 +112,26 @@ export const AsyncView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }:
          }
 
          const myAnswers = isP1 ? match.p1_answers : match.p2_answers;
-         const oppAnswers = isP1 ? match.p2_answers : match.p1_answers;
-
-         const isMarathon = !!match.is_marathon || (match.total_rounds && match.total_rounds > 7);
          const totalRounds = match.total_rounds || match.questions?.length || 7;
-         const gameMultiplier = Math.max(1, Math.round(totalRounds / 7));
+         const subGames = extractSubGameInputsFromMatch(match, role, totalRounds);
+         const storeOppStats = useAsyncStore.getState().opponentStats;
+         const oppRating = clampHiddenMmr(storeOppStats?.rating ?? HIDDEN_MMR.DEFAULT_OPPONENT);
 
-         let xpReward = 0;
-         let eloGain = 0;
-         let netWon = false;
-         let netTied = false;
-         let totalGamesWon = 0;
-         let totalGamesLost = 0;
-         let totalGamesTied = 0;
-         const chunkOutcomes: ("win" | "loss" | "tie")[] = [];
-
-         if (isMarathon && gameMultiplier > 1) {
-            for (let g = 0; g < gameMultiplier; g++) {
-               const startRound = g * 7;
-               const endRound = startRound + 7;
-               const chunkMyAnswers = (myAnswers || []).filter((a: any) => a.question_idx >= startRound && a.question_idx < endRound);
-               const chunkOppAnswers = (oppAnswers || []).filter((a: any) => a.question_idx >= startRound && a.question_idx < endRound);
-
-               const chunkMyPoints = chunkMyAnswers.reduce((sum: number, a: any) => sum + (a.points || 0), 0);
-               const chunkOppPoints = chunkOppAnswers.reduce((sum: number, a: any) => sum + (a.points || 0), 0);
-
-               const chunkWon = chunkMyPoints > chunkOppPoints;
-               const chunkTied = chunkMyPoints === chunkOppPoints;
-               const chunkCorrectCount = chunkMyAnswers.filter((a: any) => a.correct).length;
-
-               if (chunkWon) {
-                  totalGamesWon++;
-                  chunkOutcomes.push("win");
-               } else if (chunkTied) {
-                  totalGamesTied++;
-                  chunkOutcomes.push("tie");
-               } else {
-                  totalGamesLost++;
-                  chunkOutcomes.push("loss");
-               }
-
-               const chunkXp = XP.BASE_REWARD + (chunkWon ? XP.WIN_BONUS : 0) + (chunkCorrectCount * XP.PER_CORRECT);
-               xpReward += chunkXp;
-
-               const myRating = userStats?.rating || RATING.DEFAULT;
-               const storeOppStats = useAsyncStore.getState().opponentStats;
-               const oppRating = storeOppStats?.rating || RATING.DEFAULT_OPPONENT;
-
-               const expected = 1 / (1 + Math.pow(10, (oppRating - myRating) / RATING.DIVISOR));
-               const actual = chunkWon ? 1 : chunkTied ? 0.5 : 0;
-               const chunkBaseElo = Math.round(RATING.K_FACTOR * (actual - expected));
-               const chunkAccBonus = chunkWon ? chunkCorrectCount : 0;
-
-               let chunkElo = chunkBaseElo + chunkAccBonus;
-               if (chunkWon && chunkElo < RATING.MIN_GAIN_ON_WIN) chunkElo = RATING.MIN_GAIN_ON_WIN;
-               if (!chunkWon && !chunkTied && chunkElo < RATING.MAX_LOSS_ON_LOSS) chunkElo = RATING.MAX_LOSS_ON_LOSS;
-
-               eloGain += chunkElo;
+         useAsyncStore.getState().setLastMatchReward(null);
+         try {
+            const reward = await recordMatchResult({
+               matchId: match.id,
+               category: match.category || "mixed",
+               source: "async",
+               subGames,
+               oppRating,
+            });
+            if (reward) {
+               useAsyncStore.getState().setLastMatchReward(reward);
             }
-
-            netWon = totalGamesWon > totalGamesLost;
-            netTied = totalGamesWon === totalGamesLost;
-         } else {
-            const correctCount = myAnswers?.filter((a: any) => a.correct).length || 0;
-            xpReward = XP.BASE_REWARD + (won ? XP.WIN_BONUS : 0) + (correctCount * XP.PER_CORRECT);
-
-            const myRating = userStats?.rating || RATING.DEFAULT;
-            const storeOppStats = useAsyncStore.getState().opponentStats;
-            const oppRating = storeOppStats?.rating || RATING.DEFAULT_OPPONENT;
-
-            const expected = 1 / (1 + Math.pow(10, (oppRating - myRating) / RATING.DIVISOR));
-            const actual = won ? 1 : tied ? 0.5 : 0;
-            const baseEloChange = Math.round(RATING.K_FACTOR * (actual - expected));
-            const accuracyBonus = won ? correctCount : 0;
-
-            eloGain = baseEloChange + accuracyBonus;
-            if (won && eloGain < RATING.MIN_GAIN_ON_WIN) eloGain = RATING.MIN_GAIN_ON_WIN;
-            if (!won && !tied && eloGain < RATING.MAX_LOSS_ON_LOSS) eloGain = RATING.MAX_LOSS_ON_LOSS;
-
-            netWon = won;
-            netTied = tied;
-            if (won) totalGamesWon = 1; else if (tied) totalGamesTied = 1; else totalGamesLost = 1;
+         } catch {
+            triggerToast("XP & rank update delayed. Syncing...", WORDUP_TIMEOUT.TOAST_DURATION);
          }
-
-         try { await updateStats(eloGain, xpReward, netWon, netTied, match.category, isMarathon ? { gamesWon: totalGamesWon, gamesLost: totalGamesLost, gamesTied: totalGamesTied, outcomes: chunkOutcomes } : undefined); }
-         catch { triggerToast("Rating update delayed. Syncing...", WORDUP_TIMEOUT.TOAST_DURATION); }
 
          // Fire-and-forget: record human response-time telemetry per topic
          void recordHumanTopicTelemetry(match.category || "mixed", myAnswers || []);
@@ -229,7 +164,7 @@ export const AsyncView = ({ onBack, onSwitchMode, onTutorial, onBackToClassic }:
                }
             }
          } catch { /* best-effort difficulty tracking */ }
-      }, [effectiveUser, updateStats, triggerToast, role, userStats, setView]),
+      }, [effectiveUser, recordMatchResult, triggerToast, role, setView]),
    });
 
    const { handleAnswerSelect, startMatch } = engine;

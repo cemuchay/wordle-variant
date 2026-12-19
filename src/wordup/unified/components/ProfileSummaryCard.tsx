@@ -1,20 +1,56 @@
 import { WordUpAvatar } from "../../shared/WordUpAvatar";
 import formatUsername from "@/utils/formatUsername";
-import { Crown, Flame, Trophy } from "lucide-react";
-import type { ProfileStats } from "../../shared/types";
+import { Crown, Flame, Sparkles, Trophy } from "lucide-react";
+import type { ProfileStats, TopicCategoryProgress } from "../../shared/types";
+import { CATEGORIES } from "../../shared/constants";
+import {
+    formatXp,
+    getLevelFromXp,
+    getLevelTierClasses,
+    getNextMonthlyResetCountdownWat,
+    getQuizUpTopicTitle,
+} from "../../shared/quizupRanking";
 
 interface ProfileSummaryCardProps {
     userStats: ProfileStats | null;
+    topicProgressMap?: Record<string, TopicCategoryProgress>;
+    monthlyTotalXp?: number;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     currentUser: any;
-    getRankColor: (rankName: string) => string;
+    getRankColor?: (rankName: string) => string;
 }
 
-const ProfileSummaryCard = ({ userStats, currentUser, getRankColor }: ProfileSummaryCardProps) => {
+const ProfileSummaryCard = ({
+    userStats,
+    topicProgressMap = {},
+    monthlyTotalXp = 0,
+    currentUser,
+}: ProfileSummaryCardProps) => {
     if (!userStats) return null;
 
     const currentStreak = Math.max(0, userStats.current_win_streak ?? 0);
     const maxStreak = Math.max(currentStreak, userStats.max_win_streak ?? 0);
+
+    const topicList = Object.values(topicProgressMap);
+    const strongestTopic = topicList.length > 0
+        ? topicList.reduce((best, cur) => (cur.xp > best.xp ? cur : best), topicList[0])
+        : null;
+    const totalLevel = Math.max(
+        1,
+        userStats.total_level ??
+            (topicList.length > 0
+                ? topicList.reduce((acc, t) => acc + t.level, 0)
+                : getLevelFromXp(userStats.xp)),
+    );
+    const displayMonthlyXp = monthlyTotalXp || userStats.monthly_xp || 0;
+    const countdown = getNextMonthlyResetCountdownWat();
+
+    const strongestTopicName = strongestTopic
+        ? CATEGORIES.find((c) => c.id === strongestTopic.category)?.name || strongestTopic.category
+        : null;
+    const strongestTitle = strongestTopic
+        ? getQuizUpTopicTitle(strongestTopic.category, strongestTopic.level)
+        : "WordUp Challenger";
 
     const isHot = currentStreak >= 3;
     const isBlazing = currentStreak >= 5;
@@ -58,7 +94,7 @@ const ProfileSummaryCard = ({ userStats, currentUser, getRankColor }: ProfileSum
 
     return (
         <div className="relative overflow-hidden bg-linear-to-r from-[#E85151]/15 to-[#E85151]/5 border border-[#E85151]/20 rounded-2xl p-4 shadow-md space-y-3">
-            {/* Top Row: Identity + ELO */}
+            {/* Top Row: Identity + Level/Title + Monthly XP */}
             <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                     <div className="w-11 h-11 rounded-full border-2 border-[#E85151] overflow-hidden flex items-center justify-center bg-black/40 shrink-0">
@@ -73,16 +109,27 @@ const ProfileSummaryCard = ({ userStats, currentUser, getRankColor }: ProfileSum
                         <h3 className="text-sm font-black text-white leading-none mb-1.5 truncate">
                             {formatUsername(currentUser?.user_metadata?.full_name) || "Player"}
                         </h3>
-                        <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded-md border inline-block ${getRankColor(userStats.rank_name)}`}>
-                            {userStats.rank_name}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className={`text-[8.5px] font-black uppercase px-2 py-0.5 rounded-md border inline-block ${getLevelTierClasses(totalLevel)}`}>
+                                Total Lv {totalLevel}
+                            </span>
+                            <span className="text-[9.5px] font-bold text-white/70 truncate">
+                                {strongestTopicName ? `${strongestTitle} • ${strongestTopicName}` : strongestTitle}
+                            </span>
+                        </div>
                     </div>
                 </div>
                 <div className="text-right shrink-0">
-                    <p className="text-[9px] text-white/75 font-black uppercase tracking-wider">ELO rating</p>
-                    <p className="text-lg font-black text-white flex items-center gap-1 justify-end leading-tight mt-0.5">
-                        <Trophy size={15} className="text-amber-400" />
-                        {userStats.rating}
+                    <p className="text-[8.5px] text-amber-300/90 font-black uppercase tracking-wider">
+                        {countdown.shortMonthLabel} XP
+                    </p>
+                    <p className="text-base font-black text-white flex items-center gap-1 justify-end leading-tight mt-0.5 tabular-nums">
+                        <Trophy size={14} className="text-amber-400" />
+                        {formatXp(displayMonthlyXp)}
+                    </p>
+                    <p className="text-[8.5px] text-white/50 font-bold tabular-nums flex items-center justify-end gap-0.5 mt-0.5">
+                        <Sparkles size={9} className="text-[#E85151]" />
+                        {formatXp(userStats.xp)} All-Time
                     </p>
                 </div>
             </div>

@@ -35,6 +35,14 @@ const HelpSection = ({ setShowHelp, showHelp, }: any) => {
                                 <li><strong className="text-[#E85151]">Round 7 (Final Round)</strong>: All points are <strong className="text-[#E85151]">DOUBLED</strong>!</li>
                             </ul>
                         </div>
+                        <div>
+                            <p className="font-black text-white uppercase tracking-wider mb-1">Topic XP, Levels &amp; Monthly Rankings</p>
+                            <ul className="list-disc pl-4 space-y-1">
+                                <li><strong className="text-amber-300">Earn Topic XP every match</strong>: Your match score + 40 finish bonus + 100 win bonus (+50 draw) + perfect &amp; win-streak bonuses.</li>
+                                <li><strong className="text-amber-300">Level Up &amp; Unlock Titles</strong>: Every topic has its own Level and thematic titles unlocked at Levels 5, 10, 20, 30 &amp; 50.</li>
+                                <li><strong className="text-amber-300">Monthly Leaderboards</strong>: Each topic's monthly ranking resets on the 1st of every month at 00:00 WAT so everyone gets a fresh shot at #1!</li>
+                            </ul>
+                        </div>
                     </motion.div>
                 )}
             </AnimatePresence>

@@ -626,7 +626,14 @@ export function useGameEngine(props: EngineProps) {
                triggerToast("This match has already been completed.", TOAST_DURATION.LONG);
                dispatch({ type: "SET_MATCH_DATA", data: match });
                dispatch({ type: "SET_PHASE", phase: "gameover" });
-               onGameOver(match);
+               // Open completed summary without re-awarding XP/stats
+               useAsyncStore.getState().setMatchData(match);
+               useAsyncStore.getState().setView("gameover");
+               if (match.questions || match.encrypted_questions) {
+                  decryptMatchQuestions(match)
+                     .then((dec) => useAsyncStore.getState().setQuestions(dec))
+                     .catch(() => {});
+               }
                return;
             }
 

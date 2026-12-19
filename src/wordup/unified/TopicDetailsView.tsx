@@ -1,20 +1,26 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Swords, UserPlus, Search, ChevronLeft, ChevronRight, Play, Users, Flame, PauseCircle, Trash2, Eye, X, Bookmark, Sparkles } from "lucide-react";
+import { Swords, UserPlus, Search, ChevronLeft, ChevronRight, Play, Users, Flame, PauseCircle, Trash2, Eye, X, Bookmark, Sparkles, Trophy, Crown } from "lucide-react";
 import { fetchTopicPreviewMedia, type TopicPreviewMedia } from "../shared/topicPreviewMedia";
 import { CATEGORIES } from "../shared/constants";
 import { CATEGORY_STYLE_MAP, DEFAULT_STYLE } from "../shared/categorySelectConstants";
-import { type ProfileStats } from "../shared/types";
+import { type ProfileStats, type TopicCategoryProgress } from "../shared/types";
 import { type PausedMatch } from "../shared/pauseStorage";
 import { RankingView } from "../shared/RankingView";
 import { WordUpAvatar } from "../shared/WordUpAvatar";
+import {
+   formatXp,
+   getLevelProgressFromXp,
+   getLevelTierClasses,
+   getNextTopicTitleUnlock,
+   getQuizUpTopicTitle,
+} from "../shared/quizupRanking";
 import EnglishPromptRenderer from "../shared/EnglishPromptRenderer";
 import FormulaRenderer from "../shared/FormulaRenderer";
 import QuestionPromptContent from "../shared/QuestionPromptContent";
 import { formatQuestionTypeBadge, getQuestionBadgeToneClass, isFormulaQuestion } from "../shared/questionDisplay";
 import {
    computeEnglishMasterySummary,
-   getEnglishRankTitle,
    loadLocalEnglishSkillStats,
    loadLocalSavedRules,
    removeSavedEnglishRule,
@@ -25,7 +31,6 @@ import {
 } from "../shared/englishMasteryService";
 import {
    computeMathMasterySummary,
-   getMathRankTitle,
    loadLocalMathSkillStats,
    loadLocalSavedMathFormulas,
    removeSavedMathFormula,
@@ -37,7 +42,6 @@ import {
 import {
    computeTopicMasterySummary,
    getTopicMasteryConfig,
-   getTopicRankTitle,
    loadLocalSavedTopicNotes,
    loadLocalTopicSkillStats,
    removeSavedTopicNote,
@@ -58,6 +62,7 @@ interface TopicDetailsViewProps {
    onBack: () => void;
    currentUser: any;
    userStats: ProfileStats | null;
+   topicProgress?: TopicCategoryProgress | null;
    getRankColor: (rankName: string) => string;
    allProfiles: any[];
    onPlayLive: () => void;
@@ -73,8 +78,7 @@ export const TopicDetailsView = ({
    categoryId,
    onBack,
    currentUser,
-   userStats,
-   getRankColor,
+   topicProgress,
    allProfiles,
    onPlayLive,
    onChallengePlayer,
@@ -83,11 +87,34 @@ export const TopicDetailsView = ({
    onResumePausedMatch,
    onDiscardPausedMatch,
 }: TopicDetailsViewProps) => {
-   const [activeSection] = useState<"play" | "rankings">("play");
+   const [mobileTabState, setMobileTabState] = useState<{ cat: string; tab: "lobby" | "rankings" }>({
+      cat: categoryId,
+      tab: "lobby",
+   });
+   const mobileTab = mobileTabState.cat === categoryId ? mobileTabState.tab : "lobby";
+   const setMobileTab = useCallback(
+      (tab: "lobby" | "rankings") => setMobileTabState({ cat: categoryId, tab }),
+      [categoryId],
+   );
+   const [monthlyStandingState, setMonthlyStandingState] = useState<{
+      cat: string;
+      monthlyRank: number | null;
+      monthlyXp: number;
+      totalPlayers: number;
+   } | null>(null);
+   const monthlyStanding =
+      monthlyStandingState && monthlyStandingState.cat === categoryId
+         ? monthlyStandingState
+         : {
+              cat: categoryId,
+              monthlyRank: topicProgress?.monthly_rank ?? null,
+              monthlyXp: topicProgress?.monthly_xp ?? 0,
+              totalPlayers: 0,
+           };
    const [playerSearch, setPlayerSearch] = useState("");
    const [showInviteOverlay, setShowInviteOverlay] = useState(false);
    const [showSavedRules, setShowSavedRules] = useState(false);
-   const [categoryStats, setCategoryStats] = useState<ProfileStats | null>(null);
+   const [fetchedCategoryStats, setFetchedCategoryStats] = useState<{ cat: string; stats: ProfileStats } | null>(null);
    const [englishStats, setEnglishStats] = useState<EnglishSkillStatsMap>(() => loadLocalEnglishSkillStats());
    const [savedRules, setSavedRules] = useState<SavedEnglishRule[]>(() => loadLocalSavedRules("english_language"));
    const [mathStats, setMathStats] = useState<MathSkillStatsMap>(() => loadLocalMathSkillStats());
@@ -191,14 +218,8 @@ export const TopicDetailsView = ({
    }, [showInviteOverlay]);
 
    useEffect(() => {
-      if (!currentUser || !categoryId) return;
-
-      if (categoryId === "mixed") {
-         Promise.resolve().then(() => {
-            setCategoryStats(userStats);
-         });
-         return;
-      }
+      if (!currentUser || !categoryId || topicProgress) return;
+      let cancelled = false;
 
       const fetchCategoryStats = async () => {
          try {
@@ -209,26 +230,69 @@ export const TopicDetailsView = ({
                .eq("category", categoryId)
                .maybeSingle();
 
+            if (cancelled) return;
             if (!error && data) {
-               setCategoryStats(data as any);
+               setFetchedCategoryStats({ cat: categoryId, stats: data as ProfileStats });
             } else {
-               setCategoryStats({
-                  rating: 600,
-                  xp: 0,
-                  games_played: 0,
-                  games_won: 0,
-                  games_lost: 0,
-                  games_tied: 0,
-                  rank_name: "Bronze"
-               } as any);
+               setFetchedCategoryStats({
+                  cat: categoryId,
+                  stats: {
+                     rating: 1000,
+                     xp: 0,
+                     level: 1,
+                     monthly_xp: 0,
+                     monthly_rank: null,
+                     games_played: 0,
+                     games_won: 0,
+                     games_lost: 0,
+                     games_tied: 0,
+                     rank_name: "Lv 1",
+                  },
+               });
             }
          } catch (err) {
             console.error("Failed to fetch category stats:", err);
          }
       };
 
-      fetchCategoryStats();
-   }, [currentUser, categoryId, userStats]);
+      void fetchCategoryStats();
+      return () => {
+         cancelled = true;
+      };
+   }, [currentUser, categoryId, topicProgress]);
+
+   const categoryStats: ProfileStats | null = topicProgress
+      ? {
+           rating: topicProgress.rating,
+           xp: topicProgress.xp,
+           level: topicProgress.level,
+           monthly_xp: topicProgress.monthly_xp,
+           monthly_rank: topicProgress.monthly_rank,
+           games_played: topicProgress.games_played,
+           games_won: topicProgress.games_won,
+           games_lost: topicProgress.games_lost,
+           games_tied: topicProgress.games_tied,
+           current_win_streak: topicProgress.current_win_streak,
+           max_win_streak: topicProgress.max_win_streak,
+           rank_name: `Lv ${topicProgress.level}`,
+        }
+      : fetchedCategoryStats?.cat === categoryId
+        ? fetchedCategoryStats.stats
+        : null;
+
+   const handleMyStandingLoaded = useCallback(
+      (standing: { monthlyRank: number | null; monthlyXp: number; allTimeRank: number | null; totalPlayers: number }) => {
+         if (standing.monthlyRank !== null || standing.monthlyXp > 0) {
+            setMonthlyStandingState({
+               cat: categoryId,
+               monthlyRank: standing.monthlyRank,
+               monthlyXp: standing.monthlyXp,
+               totalPlayers: standing.totalPlayers,
+            });
+         }
+      },
+      [categoryId],
+   );
 
    useEffect(() => {
       if (!isEnglishTopic) return;
@@ -296,6 +360,13 @@ export const TopicDetailsView = ({
    const categoryObj = CATEGORIES.find((c) => c.id === categoryId) || CATEGORIES[0];
    const style = CATEGORY_STYLE_MAP[categoryId] || DEFAULT_STYLE;
 
+   const topicXp = categoryStats?.xp ?? 0;
+   const levelProgress = getLevelProgressFromXp(topicXp);
+   const topicTitle = getQuizUpTopicTitle(categoryId, levelProgress.level);
+   const nextTitleUnlock = getNextTopicTitleUnlock(categoryId, levelProgress.level);
+   const displayedMonthlyRank = monthlyStanding.monthlyRank ?? categoryStats?.monthly_rank ?? null;
+   const displayedMonthlyXp = monthlyStanding.monthlyXp || categoryStats?.monthly_xp || 0;
+
    const topicPausedMatches = (pausedMatches || []).filter((pm) => pm.categoryId === categoryId);
 
    // Filter out current user and match username query
@@ -305,45 +376,92 @@ export const TopicDetailsView = ({
    );
 
    return (
-      <div className="flex flex-col flex-1 bg-[#121212] text-white min-h-0 relative select-none w-full max-w-4xl mx-auto">
+      <div className="flex flex-col flex-1 bg-[#121212] text-white min-h-0 relative select-none w-full max-w-6xl mx-auto">
          {/* Navigation Bar / Top Header */}
          <div className="flex items-center justify-between p-4 border-b border-white/10 bg-[#181818] shrink-0">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 min-w-0">
                <button
                   onClick={onBack}
-                  className="p-2 bg-black/40 hover:bg-black/60 rounded-full border border-white/10 transition-all cursor-pointer"
+                  className="p-2 bg-black/40 hover:bg-black/60 rounded-full border border-white/10 transition-all cursor-pointer shrink-0"
                >
                   <ChevronLeft size={20} className="text-[#E85151]" />
                </button>
-               <h1 className="text-base font-black uppercase tracking-wider text-white">
-                  {categoryObj.name}
-               </h1>
+               <div className="min-w-0">
+                  <h1 className="text-base font-black uppercase tracking-wider text-white truncate">
+                     {categoryObj.name}
+                  </h1>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                     <span className={`text-[8.5px] font-black uppercase px-1.5 py-0.25 rounded border ${getLevelTierClasses(levelProgress.level)}`}>
+                        Lv {levelProgress.level}
+                     </span>
+                     <span className="text-[10px] font-bold text-white/60 truncate">
+                        {topicTitle}
+                     </span>
+                  </div>
+               </div>
             </div>
 
             {/* Top Action: Play Live Match */}
             <button
                type="button"
                onClick={onPlayLive}
-               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E85151] hover:bg-[#d64545] text-white text-xs font-black uppercase tracking-wider shadow-md transition-all active:scale-98 cursor-pointer"
+               className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E85151] hover:bg-[#d64545] text-white text-xs font-black uppercase tracking-wider shadow-md transition-all active:scale-98 cursor-pointer shrink-0"
             >
                <Swords size={14} />
-               <span>Play Live Match</span>
+               <span className="hidden sm:inline">Play Live Match</span>
+               <span className="sm:hidden">Play</span>
+            </button>
+         </div>
+
+         {/* Mobile & Tablet Tab Bar (Desktop shows dedicated 3rd Rankings column side-by-side) */}
+         <div className="lg:hidden flex gap-1.5 px-4 pt-3 pb-1 shrink-0 bg-[#121212]">
+            <button
+               type="button"
+               onClick={() => setMobileTab("lobby")}
+               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  mobileTab === "lobby"
+                     ? "bg-[#E85151] text-white shadow-md shadow-[#E85151]/30"
+                     : "bg-white/5 text-white/55 hover:text-white border border-white/10"
+               }`}
+            >
+               <Play size={12} />
+               <span>Topic Lobby</span>
+            </button>
+            <button
+               type="button"
+               onClick={() => setMobileTab("rankings")}
+               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-[11px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  mobileTab === "rankings"
+                     ? "bg-[#E85151] text-white shadow-md shadow-[#E85151]/30"
+                     : "bg-white/5 text-white/55 hover:text-white border border-white/10"
+               }`}
+            >
+               <Trophy size={12} />
+               <span>Rankings</span>
+               {displayedMonthlyRank !== null && (
+                  <span
+                     className={`px-1.5 py-0.25 rounded-md text-[9px] font-black tabular-nums ${
+                        mobileTab === "rankings"
+                           ? "bg-black/25 text-white"
+                           : "bg-amber-500/20 text-amber-300 border border-amber-400/30"
+                     }`}
+                  >
+                     #{displayedMonthlyRank}
+                  </span>
+               )}
             </button>
          </div>
 
          {/* Content Area */}
-         <div className="flex-1 overflow-y-auto p-4 sm:p-6 scrollbar-hide">
-            <AnimatePresence mode="wait">
-               {activeSection === "play" ? (
-                  <motion.div
-                     key="play-section"
-                     initial={{ opacity: 0, y: 10 }}
-                     animate={{ opacity: 1, y: 0 }}
-                     exit={{ opacity: 0, y: -10 }}
-                     className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start"
-                  >
-                     {/* LEFT COLUMN: Cover Header & User Stats */}
-                     <div className="space-y-5">
+         <div className="flex-1 overflow-y-auto p-4 sm:p-5 scrollbar-hide">
+            <motion.div
+               key={`topic-grid-${categoryId}`}
+               initial={{ opacity: 0, y: 10 }}
+               animate={{ opacity: 1, y: 0 }}
+               className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+            >
+               {/* LEFT COLUMN: Cover Header & QuizUp Topic Level / Mastery Card */}
+               <div className={`${mobileTab === "rankings" ? "hidden lg:block" : "block"} lg:col-span-4 space-y-4`}>
                         <div
                            onClick={() => {
                               if (previewMedia?.videoUrl || (previewMedia && previewMedia.screenshots.length > 0)) {
@@ -411,36 +529,100 @@ export const TopicDetailsView = ({
                            </p>
                         </div>
 
-                        {/* User Stats Card */}
-                        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 grid grid-cols-3 text-center shadow-lg">
-                           <div>
-                              <p className="text-[9px] text-white/80 font-black uppercase tracking-wider">Rating</p>
-                              {categoryStats ? (
-                                 <p className="text-base font-black text-white">{categoryStats.rating} ELO</p>
-                              ) : (
-                                 <div className="h-5 w-16 bg-white/10 rounded-md animate-pulse mx-auto mt-1" />
+                        {/* QuizUp Topic Level & Monthly Standing Card */}
+                        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3 shadow-lg">
+                           <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                 <div className={`w-10 h-10 rounded-xl border flex flex-col items-center justify-center shrink-0 ${getLevelTierClasses(levelProgress.level)}`}>
+                                    <span className="text-[8px] font-black uppercase leading-none opacity-75">LV</span>
+                                    <span className="text-sm font-black leading-none mt-0.5 tabular-nums">{levelProgress.level}</span>
+                                 </div>
+                                 <div className="min-w-0">
+                                    <p className="text-xs font-black uppercase tracking-wider text-white truncate">
+                                       {topicTitle}
+                                    </p>
+                                    <p className="text-[10px] font-bold text-white/55 truncate">
+                                       {nextTitleUnlock
+                                          ? `Next title at Lv ${nextTitleUnlock.minLevel}: ${nextTitleUnlock.title}`
+                                          : "Max Title Tier Unlocked"}
+                                    </p>
+                                 </div>
+                              </div>
+
+                              {displayedMonthlyRank !== null && (
+                                 <button
+                                    type="button"
+                                    onClick={() => setMobileTab("rankings")}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer hover:bg-amber-500/25 transition-colors"
+                                 >
+                                    {displayedMonthlyRank === 1 ? <Crown size={11} /> : <Trophy size={11} />}
+                                    <span>#{displayedMonthlyRank}</span>
+                                 </button>
                               )}
                            </div>
-                           <div>
-                              <p className="text-[9px] text-white/80 font-black uppercase tracking-wider">Rank</p>
-                              {categoryStats ? (
-                                 <p className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getRankColor(categoryStats.rank_name)}`}>
-                                    {categoryStats.rank_name}
+
+                           {/* XP Progress Bar to Next Level */}
+                           <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[10px] font-bold">
+                                 <span className="text-white/60 uppercase tracking-wider">Level {levelProgress.level + 1} Progress</span>
+                                 <span className="text-white/85 tabular-nums">
+                                    {formatXp(levelProgress.xpIntoLevel)} / {formatXp(levelProgress.xpNeededForNextLevel)} XP
+                                 </span>
+                              </div>
+                              <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+                                 <div
+                                    className="h-full rounded-full bg-linear-to-r from-[#E85151] to-amber-400 transition-all duration-500"
+                                    style={{ width: `${levelProgress.progressPct}%` }}
+                                 />
+                              </div>
+                           </div>
+
+                           {/* Bottom 3 Compact Stats: This Month XP, All-Time XP, Record */}
+                           <div className="grid grid-cols-3 text-center pt-2.5 border-t border-white/10">
+                              <div>
+                                 <p className="text-[8.5px] text-white/55 font-black uppercase tracking-wider">This Month</p>
+                                 <p className="text-xs font-black text-amber-300 tabular-nums mt-0.5">
+                                    {formatXp(displayedMonthlyXp)} XP
                                  </p>
-                              ) : (
-                                 <div className="h-5 w-14 bg-white/10 rounded-md animate-pulse mx-auto mt-1" />
-                              )}
+                              </div>
+                              <div>
+                                 <p className="text-[8.5px] text-white/55 font-black uppercase tracking-wider">All-Time</p>
+                                 {categoryStats ? (
+                                    <p className="text-xs font-black text-white tabular-nums mt-0.5">
+                                       {formatXp(topicXp)} XP
+                                    </p>
+                                 ) : (
+                                    <div className="h-4 w-14 bg-white/10 rounded-md animate-pulse mx-auto mt-1" />
+                                 )}
+                              </div>
+                              <div>
+                                 <p className="text-[8.5px] text-white/55 font-black uppercase tracking-wider">Record</p>
+                                 {categoryStats ? (
+                                    <p className="text-xs font-black text-correct tabular-nums mt-0.5">
+                                       {categoryStats.games_won}
+                                       <span className="text-white/45 text-[10px]">/</span>
+                                       <span className="text-red-400">{categoryStats.games_lost}</span>
+                                    </p>
+                                 ) : (
+                                    <div className="h-4 w-10 bg-white/10 rounded-md animate-pulse mx-auto mt-1" />
+                                 )}
+                              </div>
                            </div>
-                           <div>
-                              <p className="text-[9px] text-white/80 font-black uppercase tracking-wider">Record</p>
-                              {categoryStats ? (
-                                 <p className="text-base font-black text-[#E85151]">
-                                    {categoryStats.games_won}<span className="text-white/80 text-xs">/</span><span className="text-red-400">{categoryStats.games_lost}</span>
-                                 </p>
-                              ) : (
-                                 <div className="h-5 w-12 bg-white/10 rounded-md animate-pulse mx-auto mt-1" />
-                              )}
-                           </div>
+
+                           {/* Mobile quick jump to Topic Rankings */}
+                           <button
+                              type="button"
+                              onClick={() => setMobileTab("rankings")}
+                              className="lg:hidden w-full flex items-center justify-between px-3 py-2 rounded-xl bg-black/30 hover:bg-black/45 border border-white/10 text-[10px] font-black uppercase tracking-wider text-white/80 transition-colors cursor-pointer"
+                           >
+                              <span className="flex items-center gap-1.5">
+                                 <Trophy size={12} className="text-amber-400" />
+                                 {displayedMonthlyRank !== null
+                                    ? `Ranked #${displayedMonthlyRank} in ${categoryObj.name} This Month`
+                                    : `View ${categoryObj.name} Monthly Rankings`}
+                              </span>
+                              <ChevronRight size={13} className="text-[#E85151]" />
+                           </button>
                         </div>
 
                         {/* English Mastery Profile Card (Synced Across Devices) */}
@@ -454,7 +636,7 @@ export const TopicDetailsView = ({
                                     </span>
                                  </div>
                                  <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/30 text-sky-300">
-                                    {getEnglishRankTitle(categoryStats?.rating ?? 600)}
+                                    Lv {levelProgress.level} • {topicTitle}
                                  </span>
                               </div>
 
@@ -518,7 +700,7 @@ export const TopicDetailsView = ({
                                           : "bg-orange-500/15 border-orange-400/30 text-orange-300"
                                     }`}
                                  >
-                                    {getMathRankTitle(categoryStats?.rating ?? 600, categoryId)}
+                                    {`Lv ${levelProgress.level} • ${topicTitle}`}
                                  </span>
                               </div>
 
@@ -576,7 +758,7 @@ export const TopicDetailsView = ({
                                  <span
                                     className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg border ${managedTopicConfig.badgeClass}`}
                                  >
-                                    {getTopicRankTitle(categoryStats?.rating ?? 600, managedTopicConfig.id)}
+                                    {`Lv ${levelProgress.level} • ${topicTitle}`}
                                  </span>
                               </div>
 
@@ -622,8 +804,8 @@ export const TopicDetailsView = ({
                         )}
                      </div>
 
-                     {/* RIGHT COLUMN: Action Buttons & Collapsible Challenge Panel */}
-                     <div className="space-y-4">
+                     {/* CENTER COLUMN: Action Buttons & Collapsible Challenge Panel */}
+                     <div className={`${mobileTab === "rankings" ? "hidden lg:block" : "block"} lg:col-span-4 space-y-4`}>
                         {/* Topic Paused Match Card */}
                         {topicPausedMatches.map((pm) => {
                            const isP1 = pm.role === "player1";
@@ -986,19 +1168,20 @@ export const TopicDetailsView = ({
                            )}
                         </AnimatePresence>
                      </div>
-                  </motion.div>
-               ) : (
-                  <motion.div
-                     key="rankings-section"
-                     initial={{ opacity: 0, y: 10 }}
-                     animate={{ opacity: 1, y: 0 }}
-                     exit={{ opacity: 0, y: -10 }}
-                     className="space-y-4"
-                  >
-                     <RankingView currentUser={currentUser} userStats={categoryStats} categoryId={categoryId} />
-                  </motion.div>
-               )}
-            </AnimatePresence>
+
+                     {/* RIGHT COLUMN: Dedicated Topic Rankings Column (Always visible on desktop; tab-switched on mobile) */}
+                     <div className={`${mobileTab === "rankings" ? "block" : "hidden lg:block"} lg:col-span-4 lg:sticky lg:top-0`}>
+                        <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-3.5 shadow-lg">
+                           <RankingView
+                              currentUser={currentUser}
+                              userStats={categoryStats}
+                              categoryId={categoryId}
+                              compact
+                              onMyStandingLoaded={handleMyStandingLoaded}
+                           />
+                        </div>
+                     </div>
+            </motion.div>
          </div>
 
          {pendingChallengeMatch && (

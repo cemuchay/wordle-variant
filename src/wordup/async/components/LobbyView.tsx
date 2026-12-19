@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Swords, HelpCircle, ChevronDown, ChevronUp, Loader2, Volume2, VolumeX, RotateCcw, Search, UserPlus, Shuffle, GraduationCap, LayoutGrid, ChevronRight, Radio } from "lucide-react";
 import { CATEGORIES } from "../../shared/constants";
+import { formatXp, getLevelFromXp, getLevelTierClasses } from "../../shared/quizupRanking";
 import { type ProfileStats } from "../../shared/types";
 import { WordUpAvatar } from "../../shared/WordUpAvatar";
 import { CategorySelectModal } from "../../shared/CategorySelectModal";
@@ -38,7 +39,6 @@ export const LobbyView = ({
    userStats,
    category,
    setCategory,
-   getRankColor,
    allProfiles,
    currentUser,
    onSelectHistoryMatch,
@@ -151,13 +151,13 @@ export const LobbyView = ({
                   {userStats && (
                      <div className="grid grid-cols-3 bg-white/5 border border-white/10 rounded-2xl p-4 text-center">
                         <div>
-                           <p className="text-[9px] text-white/40 font-bold uppercase tracking-wider">Rating</p>
-                           <p className="text-lg font-black text-white">{userStats.rating} ELO</p>
+                           <p className="text-[9px] text-white/40 font-bold uppercase tracking-wider">Total XP</p>
+                           <p className="text-lg font-black text-white">{formatXp(userStats.xp)} XP</p>
                         </div>
                         <div>
-                           <p className="text-[9px] text-white/40 font-bold uppercase tracking-wider">Rank</p>
-                           <p className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getRankColor(userStats.rank_name)}`}>
-                              {userStats.rank_name}
+                           <p className="text-[9px] text-white/40 font-bold uppercase tracking-wider">Level</p>
+                           <p className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getLevelTierClasses(userStats.total_level ?? getLevelFromXp(userStats.xp))}`}>
+                              Lv {userStats.total_level ?? getLevelFromXp(userStats.xp)}
                            </p>
                         </div>
                         <div>

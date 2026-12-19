@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { create } from "zustand";
 import { type WordUpQuestion } from "../../../utils/wordupQuestionGenerator";
-import { type ProfileStats } from "../../shared/types";
+import { type ProfileStats, type RecordedMatchReward } from "../../shared/types";
 import { safeLocalStorage, safeSessionStorage } from "../../../utils/storage";
 import { postProcessQuestions } from "../../../utils/wordupQuestionPostProcessor";
 
@@ -33,6 +33,7 @@ interface LiveState {
     revealAnswers: boolean;
     autoStartMatchmaking: boolean;
     vsBotOnly: boolean;
+    lastMatchReward: RecordedMatchReward | null;
 
     setIsBattlePlaying: (playing: boolean) => void;
    setView: (view: "menu" | "connecting" | "matchmaking" | "countdown" | "battle" | "gameover" | "loading") => void;
@@ -52,6 +53,7 @@ interface LiveState {
    setActiveTab: (tab: LiveTab) => void;
    setAutoStartMatchmaking: (val: boolean) => void;
    setVsBotOnly: (val: boolean) => void;
+   setLastMatchReward: (reward: RecordedMatchReward | null) => void;
    resetGame: () => void;
 }
 
@@ -74,6 +76,7 @@ export const useLiveStore = create<LiveState>((set) => ({
     revealAnswers: false,
     autoStartMatchmaking: false,
     vsBotOnly: false,
+    lastMatchReward: null,
 
    setIsBattlePlaying: (playing) => set({ isBattlePlaying: playing }),
    setView: (view) => set({ view }),
@@ -103,6 +106,7 @@ export const useLiveStore = create<LiveState>((set) => ({
    },
    setAutoStartMatchmaking: (autoStartMatchmaking) => set({ autoStartMatchmaking }),
    setVsBotOnly: (vsBotOnly) => set({ vsBotOnly }),
+   setLastMatchReward: (lastMatchReward) => set({ lastMatchReward }),
    resetGame: () => {
       safeLocalStorage.removeItem("wordup_active_game");
       const state = useLiveStore.getState();
@@ -123,6 +127,7 @@ export const useLiveStore = create<LiveState>((set) => ({
           revealAnswers: false,
           autoStartMatchmaking: false,
           vsBotOnly: false,
+          lastMatchReward: null,
       });
    },
 }));

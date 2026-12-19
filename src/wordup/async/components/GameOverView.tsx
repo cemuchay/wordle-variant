@@ -1,12 +1,20 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Award, Bookmark } from "lucide-react";
+import { Award, Bookmark, Sparkles, Trophy } from "lucide-react";
 import { useAsyncStore } from "../store/useAsyncStore";
 import { BOT_PROFILES } from "../../../utils/wordupQuestionGenerator";
 import { WordUpAvatar } from "../../shared/WordUpAvatar";
 import { useApp } from "../../../context/AppContext";
 import { calculateMatchRewards } from "../../shared/xpCalculator";
+import {
+   formatRankingMonthLabel,
+   formatXp,
+   getLevelProgressFromXp,
+   getLevelTierClasses,
+   getQuizUpTopicTitle,
+} from "../../shared/quizupRanking";
+import { CATEGORIES } from "../../shared/constants";
 import { InlineCodeText } from "../../shared/CodePromptRenderer";
 import FormulaRenderer from "../../shared/FormulaRenderer";
 import QuestionMediaTile from "../../shared/QuestionMediaTile";
@@ -66,6 +74,7 @@ export const GameOverView = ({
    const questions = useAsyncStore((s) => s.questions);
    const { profile: myProfile } = useApp();
    const opponentStats = useAsyncStore((s) => s.opponentStats);
+   const lastMatchReward = useAsyncStore((s) => s.lastMatchReward);
 
    const isP1 = role === "player1";
    const isEnglishMatch = useMemo(
@@ -175,7 +184,17 @@ export const GameOverView = ({
    const isDraw = myScore === oppScore;
 
    const rewards = calculateMatchRewards(matchData, role, questions?.length);
-   const formattedElo = rewards.totalEloChange >= 0 ? `+${rewards.totalEloChange}` : `${rewards.totalEloChange}`;
+   const useServer = Boolean(lastMatchReward && !lastMatchReward.alreadyClaimed);
+   const totalXpEarned = useServer ? lastMatchReward!.totalXpEarned : rewards.totalXpEarned;
+   const matchScoreXp = useServer ? lastMatchReward!.matchScoreXp : rewards.matchScoreXp;
+   const finishBonusXp = useServer ? lastMatchReward!.finishBonusXp : rewards.finishBonusXp;
+   const outcomeBonusXp = useServer ? lastMatchReward!.outcomeBonusXp : rewards.outcomeBonusXp;
+   const perfectBonusXp = useServer ? lastMatchReward!.perfectBonusXp : rewards.perfectBonusXp;
+   const streakBonusXp = useServer ? lastMatchReward!.streakBonusXp : rewards.streakBonusXp;
+   const topicCat = matchData?.category || "mixed";
+   const topicName = CATEGORIES.find((c) => c.id === topicCat)?.name || topicCat.replace(/_/g, " ");
+   const levelProgress = lastMatchReward ? getLevelProgressFromXp(lastMatchReward.newTopicXp) : null;
+   const unlockedTitle = lastMatchReward ? getQuizUpTopicTitle(topicCat, lastMatchReward.newLevel) : null;
 
    const opponentName =
       opponentStats?.username ||
@@ -232,18 +251,98 @@ export const GameOverView = ({
             </div>
          </div>
 
-         {/* Rewards and Elo changes */}
-         <div className={`border rounded-2xl p-4 text-center space-y-2 ${statusColor}`}>
-            <p className="text-xs font-bold uppercase tracking-wider">
-               {!isCompleted
-                  ? "Rating & XP will calculate upon completion"
-                  : `Rating Change: ${formattedElo} Elo Rating`}
-            </p>
-            {isCompleted && (
+         {/* QuizUp Match XP & Level Progress */}
+         <div className={`border rounded-2xl p-4 space-y-3 ${statusColor}`}>
+            {!isCompleted ? (
+               <p className="text-xs font-bold uppercase tracking-wider text-center">
+                  Topic XP &amp; Monthly Rank will calculate upon completion
+               </p>
+            ) : (
                <>
-                  <p className="text-[10px] text-white/80 uppercase font-black">
-                     Earned: +{rewards.totalXpEarned} XP
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                     <div className="text-left">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-white/65">
+                           {topicName} XP Earned
+                        </p>
+                        <p className="text-2xl font-black text-white tabular-nums leading-tight">
+                           +{formatXp(totalXpEarned)} XP
+                        </p>
+                     </div>
+                     {lastMatchReward && (
+                        <div className="text-right">
+                           <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-xl border inline-flex items-center gap-1 ${getLevelTierClasses(lastMatchReward.newLevel)}`}>
+                              {lastMatchReward.leveledUp && <Sparkles size={11} className="animate-pulse" />}
+                              Lv {lastMatchReward.newLevel}
+                           </span>
+                           {unlockedTitle && (
+                              <p className="text-[9.5px] font-bold text-white/75 mt-1">{unlockedTitle}</p>
+                           )}
+                        </div>
+                     )}
+                  </div>
+
+                  {lastMatchReward?.leveledUp && (
+                     <div className="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-2">
+                        <Sparkles size={13} className="text-amber-300" />
+                        <span>
+                           Level Up! Lv {lastMatchReward.oldLevel} → Lv {lastMatchReward.newLevel}
+                        </span>
+                     </div>
+                  )}
+
+                  {levelProgress && (
+                     <div className="space-y-1 text-left">
+                        <div className="flex items-center justify-between text-[9.5px] font-bold text-white/70">
+                           <span className="uppercase tracking-wider">To Level {levelProgress.level + 1}</span>
+                           <span className="tabular-nums">
+                              {formatXp(levelProgress.xpIntoLevel)} / {formatXp(levelProgress.xpNeededForNextLevel)} XP
+                           </span>
+                        </div>
+                        <div className="w-full h-2 bg-black/35 rounded-full overflow-hidden">
+                           <div
+                              className="h-full rounded-full bg-linear-to-r from-[#E85151] to-amber-400 transition-all duration-700"
+                              style={{ width: `${levelProgress.progressPct}%` }}
+                           />
+                        </div>
+                     </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1 text-[9.5px] font-black uppercase tracking-wider">
+                     <span className="bg-black/30 border border-white/10 text-white/85 px-2 py-1 rounded-lg tabular-nums">
+                        Score +{matchScoreXp}
+                     </span>
+                     <span className="bg-black/30 border border-white/10 text-white/85 px-2 py-1 rounded-lg tabular-nums">
+                        Finish +{finishBonusXp}
+                     </span>
+                     {outcomeBonusXp > 0 && (
+                        <span className="bg-green-500/15 border border-green-400/30 text-green-400 px-2 py-1 rounded-lg tabular-nums">
+                           {isWinner ? "Win" : "Draw"} +{outcomeBonusXp}
+                        </span>
+                     )}
+                     {perfectBonusXp > 0 && (
+                        <span className="bg-amber-500/15 border border-amber-400/35 text-amber-300 px-2 py-1 rounded-lg tabular-nums">
+                           Perfect +{perfectBonusXp}
+                        </span>
+                     )}
+                     {streakBonusXp > 0 && (
+                        <span className="bg-[#E85151]/20 border border-[#E85151]/35 text-[#ff8787] px-2 py-1 rounded-lg tabular-nums">
+                           Streak +{streakBonusXp}
+                        </span>
+                     )}
+                  </div>
+
+                  {lastMatchReward && lastMatchReward.monthlyRank !== null && (
+                     <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px] font-black uppercase tracking-wider">
+                        <span className="text-white/70 flex items-center gap-1.5">
+                           <Trophy size={12} className="text-amber-400" />
+                           {formatRankingMonthLabel(lastMatchReward.periodMonth, true)} Rank
+                        </span>
+                        <span className="text-amber-300 tabular-nums">
+                           #{lastMatchReward.monthlyRank} in {topicName} ({formatXp(lastMatchReward.monthlyXp)} XP)
+                        </span>
+                     </div>
+                  )}
+
                   {rewards.subGameCount > 1 && (
                      <div className="pt-2 border-t border-white/10 space-y-1.5 text-left">
                         <p className="text-[10px] text-white/50 font-black uppercase tracking-wider text-center">
@@ -253,8 +352,8 @@ export const GameOverView = ({
                            {rewards.subGames.map((sg: any) => (
                               <div key={sg.gameIndex} className="flex justify-between items-center bg-white/5 px-2.5 py-1.5 rounded-lg border border-white/5">
                                  <span>Game {sg.gameIndex + 1} (Rounds {sg.roundRange[0]}-{sg.roundRange[1]}): <span className="text-white/60">{sg.myScore} vs {sg.oppScore} pts</span></span>
-                                 <span className={sg.outcome === "win" ? "text-green-500 font-extrabold" : sg.outcome === "draw" ? "text-yellow-500 font-extrabold" : "text-red-400 font-extrabold"}>
-                                    {sg.outcome === "win" ? `+${sg.eloChange} Elo` : sg.outcome === "draw" ? `+${sg.eloChange} Elo` : `${sg.eloChange} Elo`}
+                                 <span className={sg.outcome === "win" ? "text-green-500 font-extrabold" : sg.outcome === "draw" ? "text-yellow-500 font-extrabold" : "text-white/75 font-extrabold"}>
+                                    +{sg.totalXp} XP
                                  </span>
                               </div>
                            ))}

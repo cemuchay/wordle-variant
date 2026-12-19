@@ -20,8 +20,9 @@ import { CATEGORY_STYLE_MAP, DEFAULT_STYLE, getTopFrequentCategories, loadClickD
 import { CategorySelectModal } from "../shared/CategorySelectModal";
 import { CATEGORIES } from "../shared/constants";
 import { RankingView } from "../shared/RankingView";
-import { type ProfileStats } from "../shared/types";
+import { type ProfileStats, type TopicCategoryProgress } from "../shared/types";
 import { type PausedMatch } from "../shared/pauseStorage";
+import { formatXp, getLevelFromXp, getLevelTierClasses } from "../shared/quizupRanking";
 import PendingGamesSection from "./components/PendingGamesSection";
 import ProfileSummaryCard from "./components/ProfileSummaryCard";
 import { TopicDetailsView } from "./TopicDetailsView";
@@ -32,6 +33,8 @@ type TabId = "home" | "live" | "async" | "rankings" | "history";
 
 interface UnifiedLobbyProps {
    userStats: ProfileStats | null;
+   topicProgressMap?: Record<string, TopicCategoryProgress>;
+   monthlyTotalXp?: number;
    getRankColor: (rankName: string) => string;
    allProfiles: any[];
    currentUser: any;
@@ -63,6 +66,8 @@ const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
 
 export const UnifiedLobby = ({
    userStats,
+   topicProgressMap = {},
+   monthlyTotalXp = 0,
    getRankColor,
    allProfiles,
    currentUser,
@@ -220,6 +225,7 @@ export const UnifiedLobby = ({
             }}
             currentUser={currentUser}
             userStats={userStats}
+            topicProgress={topicProgressMap[selectedCategoryId] ?? null}
             getRankColor={getRankColor}
             allProfiles={allProfiles}
             onPlayLive={() => onPlayLive(selectedCategoryId, false)}
@@ -333,6 +339,8 @@ export const UnifiedLobby = ({
                      {/* Profile summary card */}
                      <ProfileSummaryCard
                         userStats={userStats}
+                        topicProgressMap={topicProgressMap}
+                        monthlyTotalXp={monthlyTotalXp}
                         currentUser={currentUser}
                         getRankColor={getRankColor} />
 
@@ -412,6 +420,7 @@ export const UnifiedLobby = ({
                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                               {frequentCategories.slice(0, 6).map((cat) => {
                                  const style = CATEGORY_STYLE_MAP[cat.id] || DEFAULT_STYLE;
+                                 const prog = topicProgressMap[cat.id];
                                  return (
                                     <div
                                        key={cat.id}
@@ -425,9 +434,22 @@ export const UnifiedLobby = ({
                                              <span className="text-xl">{style.emoji}</span>
                                           )}
                                        </div>
-                                       <div className="min-w-0">
+                                       <div className="min-w-0 flex-1">
                                           <p className="text-xs font-black text-white truncate uppercase tracking-wider leading-none mb-1">{cat.name}</p>
-                                          <p className="text-[8px] text-[#E85151] font-black uppercase tracking-widest">Select Topic</p>
+                                          {prog ? (
+                                             <div className="flex items-center gap-1.5">
+                                                <span className={`text-[8px] font-black uppercase px-1.5 py-0.25 rounded border leading-tight ${getLevelTierClasses(prog.level)}`}>
+                                                   Lv {prog.level}
+                                                </span>
+                                                {prog.monthly_rank !== null && (
+                                                   <span className="text-[8.5px] font-black text-amber-300 tabular-nums">
+                                                      #{prog.monthly_rank}
+                                                   </span>
+                                                )}
+                                             </div>
+                                          ) : (
+                                             <p className="text-[8px] text-[#E85151] font-black uppercase tracking-widest">Select Topic</p>
+                                          )}
                                        </div>
                                     </div>
                                  );
@@ -473,6 +495,7 @@ export const UnifiedLobby = ({
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                            {allCategories.map((cat) => {
                               const style = CATEGORY_STYLE_MAP[cat.id] || DEFAULT_STYLE;
+                              const prog = topicProgressMap[cat.id];
                               return (
                                  <div
                                     key={cat.id}
@@ -486,9 +509,22 @@ export const UnifiedLobby = ({
                                           <span className="text-xl">{style.emoji}</span>
                                        )}
                                     </div>
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 flex-1">
                                        <p className="text-xs font-black text-white truncate uppercase tracking-wider leading-none mb-1">{cat.name}</p>
-                                       <p className="text-[8px] text-white font-extrabold uppercase tracking-widest">Details</p>
+                                       {prog ? (
+                                          <div className="flex items-center gap-1.5">
+                                             <span className={`text-[8px] font-black uppercase px-1.5 py-0.25 rounded border leading-tight ${getLevelTierClasses(prog.level)}`}>
+                                                Lv {prog.level}
+                                             </span>
+                                             {prog.monthly_rank !== null && (
+                                                <span className="text-[8.5px] font-black text-amber-300 tabular-nums">
+                                                   #{prog.monthly_rank}
+                                                </span>
+                                             )}
+                                          </div>
+                                       ) : (
+                                          <p className="text-[8px] text-white/75 font-extrabold uppercase tracking-widest">Lv 1 • Play</p>
+                                       )}
                                     </div>
                                  </div>
                               );
@@ -530,13 +566,13 @@ export const UnifiedLobby = ({
                      {userStats && (
                         <div className="grid grid-cols-3 bg-white/5 border border-white/10 rounded-2xl p-4 text-center shadow-md">
                            <div>
-                              <p className="text-[9px] text-white/80 font-bold uppercase tracking-wider">Rating</p>
-                              <p className="text-lg font-black text-white">{userStats.rating} ELO</p>
+                              <p className="text-[9px] text-white/80 font-bold uppercase tracking-wider">Total XP</p>
+                              <p className="text-lg font-black text-white">{formatXp(userStats.xp)} XP</p>
                            </div>
                            <div>
-                              <p className="text-[9px] text-white/80 font-bold uppercase tracking-wider">Rank</p>
-                              <p className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getRankColor(userStats.rank_name)}`}>
-                                 {userStats.rank_name}
+                              <p className="text-[9px] text-white/80 font-bold uppercase tracking-wider">Total Level</p>
+                              <p className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getLevelTierClasses(userStats.total_level ?? getLevelFromXp(userStats.xp))}`}>
+                                 Lv {userStats.total_level ?? getLevelFromXp(userStats.xp)}
                               </p>
                            </div>
                            <div>
@@ -599,13 +635,13 @@ export const UnifiedLobby = ({
                      {userStats && (
                         <div className="grid grid-cols-3 bg-white/5 border border-white/10 rounded-2xl p-4 text-center shadow-md">
                            <div>
-                              <p className="text-[9px] text-white/80 font-bold uppercase tracking-wider">Rating</p>
-                              <p className="text-lg font-black text-white">{userStats.rating} ELO</p>
+                              <p className="text-[9px] text-white/80 font-bold uppercase tracking-wider">Total XP</p>
+                              <p className="text-lg font-black text-white">{formatXp(userStats.xp)} XP</p>
                            </div>
                            <div>
-                              <p className="text-[9px] text-white/80 font-bold uppercase tracking-wider">Rank</p>
-                              <p className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getRankColor(userStats.rank_name)}`}>
-                                 {userStats.rank_name}
+                              <p className="text-[9px] text-white/80 font-bold uppercase tracking-wider">Total Level</p>
+                              <p className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getLevelTierClasses(userStats.total_level ?? getLevelFromXp(userStats.xp))}`}>
+                                 Lv {userStats.total_level ?? getLevelFromXp(userStats.xp)}
                               </p>
                            </div>
                            <div>
@@ -761,7 +797,7 @@ export const UnifiedLobby = ({
                   </motion.div>
                )}
 
-               {/* RANKINGS TAB */}
+               {/* RANKINGS TAB (Topic-First QuizUp Rankings Hub) */}
                {activeTab === "rankings" && (
                   <motion.div
                      key="rankings"
@@ -769,7 +805,12 @@ export const UnifiedLobby = ({
                      animate={{ opacity: 1, y: 0 }}
                      exit={{ opacity: 0, y: -10 }}
                   >
-                     <RankingView currentUser={currentUser} userStats={userStats} />
+                     <RankingView
+                        currentUser={currentUser}
+                        userStats={userStats}
+                        allowTopicPicker
+                        frequentCategoryIds={frequentCategoryIds}
+                     />
                   </motion.div>
                )}
 

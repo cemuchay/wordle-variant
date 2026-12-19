@@ -1,5 +1,5 @@
 import { supabase } from "../../lib/supabaseClient";
-import { RATING, XP } from "../../constants/wordup";
+import { HIDDEN_MMR } from "../../constants/wordup";
 import { safeLocalStorage } from "../../utils/storage";
 import { estimateUserLocation } from "./locationEstimator";
 import {
@@ -14,6 +14,13 @@ import {
 import { isBotActiveAt } from "./botSchedule";
 import type { BotPersonality } from "./botPersonality";
 import type { ProfileStats } from "./types";
+import {
+   calculateHiddenMmrDelta,
+   calculateQuizUpSubGamesXp,
+   clampHiddenMmr,
+   getLevelFromXp,
+   type SubGameXpInput,
+} from "./quizupRanking";
 
 export interface ActiveBotOpponent {
    id: string;
@@ -22,6 +29,7 @@ export interface ActiveBotOpponent {
    country_code: string;
    rating: number;
    xp: number;
+   level?: number;
    games_played: number;
    games_won: number;
    games_lost: number;
@@ -60,8 +68,9 @@ export function botToProfileStats(bot: ActiveBotOpponent): ProfileStats {
       id: bot.id,
       username: bot.username,
       avatar_url: bot.avatar_url,
-      rating: bot.rating,
+      rating: clampHiddenMmr(bot.rating, HIDDEN_MMR.BOT_SPAWN_CEILING),
       xp: bot.xp,
+      level: bot.level ?? getLevelFromXp(bot.xp),
       games_played: bot.games_played,
       games_won: bot.games_won,
       games_lost: bot.games_lost,
@@ -83,7 +92,7 @@ export async function getOrSpawnBotOpponent(options: {
    excludeBotId?: string | null;
    forceSpawn?: boolean;
 }): Promise<ActiveBotOpponent> {
-   const targetRating = options.userRating || RATING.DEFAULT;
+   const targetRating = clampHiddenMmr(options.userRating ?? HIDDEN_MMR.DEFAULT, HIDDEN_MMR.BOT_SPAWN_CEILING);
    const category = options.category || "mixed";
    const location = estimateUserLocation();
 
@@ -114,8 +123,9 @@ export async function getOrSpawnBotOpponent(options: {
                ? generateInitialAvatarUrl(botUsername, botId)
                : parsed.avatar_url || candidate.avatar_url,
             country_code: parsed.country_code || candidate.country_code,
-            rating: parsed.rating ?? candidate.rating,
+            rating: clampHiddenMmr(parsed.rating ?? candidate.rating, HIDDEN_MMR.BOT_SPAWN_CEILING),
             xp: parsed.xp ?? candidate.xp,
+            level: parsed.level ?? getLevelFromXp(parsed.xp ?? candidate.xp),
             games_played: parsed.games_played ?? candidate.games_played,
             games_won: parsed.games_won ?? candidate.games_won,
             games_lost: parsed.games_lost ?? candidate.games_lost,
@@ -164,8 +174,9 @@ export async function getOrSpawnBotOpponent(options: {
                         ? prof.avatar_url
                         : candidate.avatar_url,
                   country_code: typeof prof.country_code === "string" ? prof.country_code : location.countryCode,
-                  rating: ratingVal,
+                  rating: clampHiddenMmr(ratingVal, HIDDEN_MMR.BOT_SPAWN_CEILING),
                   xp: typeof pick.xp === "number" ? pick.xp : 0,
+                  level: getLevelFromXp(typeof pick.xp === "number" ? pick.xp : 0),
                   games_played: typeof pick.games_played === "number" ? pick.games_played : 1,
                   games_won: typeof pick.games_won === "number" ? pick.games_won : 0,
                   games_lost: typeof pick.games_lost === "number" ? pick.games_lost : 0,
@@ -210,6 +221,7 @@ export async function getOrSpawnBotOpponent(options: {
       country_code: candidate.country_code,
       rating: candidate.rating,
       xp: candidate.xp,
+      level: candidate.level,
       games_played: candidate.games_played,
       games_won: candidate.games_won,
       games_lost: candidate.games_lost,
@@ -227,6 +239,7 @@ export async function getOrSpawnBotOpponent(options: {
  * after a match finishes so the bot progresses on global & topic leaderboards.
  */
 export async function updateBotStatsAfterMatch(params: {
+   matchId?: string | null;
    botId: string;
    botCurrentRating: number;
    playerRating: number;
@@ -239,6 +252,7 @@ export async function updateBotStatsAfterMatch(params: {
    totalRounds?: number;
 }): Promise<void> {
    const {
+      matchId,
       botId,
       botCurrentRating,
       playerRating,
@@ -254,11 +268,7 @@ export async function updateBotStatsAfterMatch(params: {
    if (!botId || botId === "00000000-0000-0000-0000-000000000b0b") return;
 
    const gameMultiplier = isMarathon ? Math.max(1, Math.round(totalRounds / 7)) : 1;
-   let totalEloGain = 0;
-   let totalXpReward = 0;
-   let gamesWon = 0;
-   let gamesLost = 0;
-   let gamesTied = 0;
+   const subGames: SubGameXpInput[] = [];
 
    if (gameMultiplier > 1) {
       for (let g = 0; g < gameMultiplier; g++) {
@@ -270,74 +280,68 @@ export async function updateBotStatsAfterMatch(params: {
          const chunkPlayer = (playerAnswers || []).filter(
             (a) => (a.question_idx ?? 0) >= startRound && (a.question_idx ?? 0) < endRound,
          );
-
          const bPts = chunkBot.reduce((sum, a) => sum + (a.points || 0), 0);
          const pPts = chunkPlayer.reduce((sum, a) => sum + (a.points || 0), 0);
-         const bWon = bPts > pPts;
-         const bTied = bPts === pPts;
          const bCorrect = chunkBot.filter((a) => a.correct).length;
-
-         if (bWon) gamesWon++;
-         else if (bTied) gamesTied++;
-         else gamesLost++;
-
-         totalXpReward += XP.BASE_REWARD + (bWon ? XP.WIN_BONUS : 0) + bCorrect * XP.PER_CORRECT;
-
-         const expected = 1 / (1 + Math.pow(10, (playerRating - botCurrentRating) / RATING.DIVISOR));
-         const actual = bWon ? 1 : bTied ? 0.5 : 0;
-         let chunkElo = Math.round(RATING.K_FACTOR * (actual - expected)) + (bWon ? bCorrect : 0);
-         if (bWon && chunkElo < RATING.MIN_GAIN_ON_WIN) chunkElo = RATING.MIN_GAIN_ON_WIN;
-         if (!bWon && !bTied && chunkElo < RATING.MAX_LOSS_ON_LOSS) chunkElo = RATING.MAX_LOSS_ON_LOSS;
-
-         totalEloGain += chunkElo;
+         subGames.push({ myScore: bPts, oppScore: pPts, correctCount: bCorrect, totalRounds: 7 });
       }
    } else {
-      const bWon = botScore > playerScore;
-      const bTied = botScore === playerScore;
       const bCorrect = (botAnswers || []).filter((a) => a.correct).length;
-
-      if (bWon) gamesWon = 1;
-      else if (bTied) gamesTied = 1;
-      else gamesLost = 1;
-
-      totalXpReward = XP.BASE_REWARD + (bWon ? XP.WIN_BONUS : 0) + bCorrect * XP.PER_CORRECT;
-
-      const expected = 1 / (1 + Math.pow(10, (playerRating - botCurrentRating) / RATING.DIVISOR));
-      const actual = bWon ? 1 : bTied ? 0.5 : 0;
-      totalEloGain = Math.round(RATING.K_FACTOR * (actual - expected)) + (bWon ? bCorrect : 0);
-      if (bWon && totalEloGain < RATING.MIN_GAIN_ON_WIN) totalEloGain = RATING.MIN_GAIN_ON_WIN;
-      if (!bWon && !bTied && totalEloGain < RATING.MAX_LOSS_ON_LOSS) totalEloGain = RATING.MAX_LOSS_ON_LOSS;
+      subGames.push({ myScore: botScore, oppScore: playerScore, correctCount: bCorrect, totalRounds: Math.min(7, totalRounds) || 7 });
    }
 
-   const playedInc = gamesWon + gamesLost + gamesTied;
+   const xpSummary = calculateQuizUpSubGamesXp(subGames, 0);
+   let runningBotMmr = clampHiddenMmr(botCurrentRating, HIDDEN_MMR.BOT_SPAWN_CEILING);
+   const clampedPlayerMmr = clampHiddenMmr(playerRating);
+   let totalMmrDelta = 0;
+   for (const sg of xpSummary.subGames) {
+      const d = calculateHiddenMmrDelta(runningBotMmr, clampedPlayerMmr, sg.outcome);
+      runningBotMmr = clampHiddenMmr(runningBotMmr + d, HIDDEN_MMR.BOT_SPAWN_CEILING);
+      totalMmrDelta += d;
+   }
+
+   const playedInc = xpSummary.winsCount + xpSummary.lossesCount + xpSummary.drawsCount;
 
    // Update local cache copy
    const localPool = getLocalBotPool();
    const existingLocal = localPool.find((b) => b.id === botId);
    if (existingLocal) {
-      const newRating = Math.max(RATING.FLOOR, existingLocal.rating + totalEloGain);
-      existingLocal.rating = newRating;
-      existingLocal.xp += totalXpReward;
+      existingLocal.rating = runningBotMmr;
+      existingLocal.xp += xpSummary.totalXpEarned;
+      existingLocal.level = getLevelFromXp(existingLocal.xp);
       existingLocal.games_played += playedInc;
-      existingLocal.games_won += gamesWon;
-      existingLocal.games_lost += gamesLost;
-      existingLocal.games_tied += gamesTied;
-      existingLocal.rank_name = getRankNameForRating(newRating);
+      existingLocal.games_won += xpSummary.winsCount;
+      existingLocal.games_lost += xpSummary.lossesCount;
+      existingLocal.games_tied += xpSummary.drawsCount;
+      existingLocal.rank_name = getRankNameForRating(runningBotMmr);
       saveToLocalBotPool(existingLocal);
    }
 
-   // Persist via Supabase RPC
+   // Persist via atomic QuizUp RPC (organic monthly + all-time XP + fixed hidden MMR)
    try {
-      await supabase.rpc("record_wordup_bot_match_result", {
-         p_bot_id: botId,
-         p_category: category,
-         p_elo_gain: totalEloGain,
-         p_xp_reward: totalXpReward,
-         p_played_inc: playedInc,
-         p_won_inc: gamesWon,
-         p_lost_inc: gamesLost,
-         p_tied_inc: gamesTied,
+      const { error } = await supabase.rpc("record_wordup_match_result", {
+         p_match_id: matchId || null,
+         p_user_id: botId,
+         p_category: category || "mixed",
+         p_source: "bot",
+         p_sub_games: subGames,
+         p_opp_rating: clampedPlayerMmr,
+         p_is_bot_update: true,
       });
+
+      if (error) {
+         // Graceful fallback if new RPC hasn't been deployed yet
+         await supabase.rpc("record_wordup_bot_match_result", {
+            p_bot_id: botId,
+            p_category: category || "mixed",
+            p_elo_gain: totalMmrDelta,
+            p_xp_reward: xpSummary.totalXpEarned,
+            p_played_inc: playedInc,
+            p_won_inc: xpSummary.winsCount,
+            p_lost_inc: xpSummary.lossesCount,
+            p_tied_inc: xpSummary.drawsCount,
+         });
+      }
    } catch (err) {
       console.warn("[WordUpBotService] Failed to update bot stats in DB:", err);
    }

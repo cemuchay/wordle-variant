@@ -1,30 +1,85 @@
-/** Default and boundary values for chess-style ELO rating calculations. */
-export const RATING = {
-   /** Starting/default rating for new players. */
-   DEFAULT: 600,
-   /** Minimum possible rating (floor). */
+/**
+ * Internal hidden matchmaking MMR configuration (used strictly for matchmaking & bot difficulty).
+ * Visible player rankings use QuizUp-style Topic XP, Topic Levels, and Monthly Leaderboards.
+ */
+export const HIDDEN_MMR = {
+   /** Starting/default hidden MMR for new players. */
+   DEFAULT: 1000,
+   /** Minimum possible hidden MMR (floor). */
    FLOOR: 600,
-   /** Default opponent rating when unknown. */
+   /** Maximum possible hidden MMR (ceiling — prevents runaway inflation). */
+   CEILING: 2000,
+   /** Default opponent MMR when unknown. */
    DEFAULT_OPPONENT: 1000,
-   /** K-factor controlling how much a single match affects ELO. */
+   /** K-factor controlling how much a single match affects hidden MMR. */
    K_FACTOR: 32,
-   /** Divisor in the ELO expected-score formula (standard chess value). */
+   /** Divisor in the Elo expected-score formula (standard value). */
    DIVISOR: 400,
-   /** Minimum ELO a player can gain when winning (safety clamp). */
+   /** Minimum MMR gained on a win. */
    MIN_GAIN_ON_WIN: 2,
-   /** Maximum ELO a player can lose when losing (safety clamp). */
-   MAX_LOSS_ON_LOSS: -2,
+   /** Minimum MMR lost on a loss (note: negative — e.g. a -16 loss stays -16, a -1 loss becomes -2). */
+   MIN_LOSS_ON_LOSS: -2,
+   /** Maximum MMR a freshly spawned synthetic bot can initialize with. */
+   BOT_SPAWN_CEILING: 1950,
 } as const;
 
-/** Inactivity decay rules for ELO rating. */
+/**
+ * Legacy RATING export retained for backwards compatibility with internal matchmaking helpers.
+ * @deprecated Prefer HIDDEN_MMR for matchmaking and QUIZUP_XP for visible progression/rankings.
+ */
+export const RATING = {
+   DEFAULT: HIDDEN_MMR.FLOOR,
+   FLOOR: HIDDEN_MMR.FLOOR,
+   CEILING: HIDDEN_MMR.CEILING,
+   DEFAULT_OPPONENT: HIDDEN_MMR.DEFAULT_OPPONENT,
+   K_FACTOR: HIDDEN_MMR.K_FACTOR,
+   DIVISOR: HIDDEN_MMR.DIVISOR,
+   MIN_GAIN_ON_WIN: HIDDEN_MMR.MIN_GAIN_ON_WIN,
+   MIN_LOSS_ON_LOSS: HIDDEN_MMR.MIN_LOSS_ON_LOSS,
+   MAX_LOSS_ON_LOSS: -32,
+} as const;
+
+/**
+ * QuizUp-style XP rewards per 7-round match (or per 7-round Marathon sub-game).
+ * Match score points (0–160) convert 1:1 into XP, plus finish, outcome, perfect, and streak bonuses.
+ */
+export const QUIZUP_XP = {
+   /** Base XP for finishing a 7-round match (even on a loss). */
+   FINISH_BONUS: 40,
+   /** Bonus XP for winning a 7-round match. */
+   WIN_BONUS: 100,
+   /** Bonus XP for drawing a 7-round match. */
+   DRAW_BONUS: 50,
+   /** Bonus XP for answering all 7/7 rounds correctly. */
+   PERFECT_BONUS: 40,
+   /** Extra XP per consecutive topic win starting from a 2-win streak. */
+   STREAK_STEP_BONUS: 10,
+   /** Maximum number of streak bonus steps counted (cap = 5 × 10 = +50 XP). */
+   STREAK_MAX_STEPS: 5,
+   /** Safety cap on raw match score XP per 7-round game. */
+   MAX_MATCH_SCORE_XP: 200,
+   /** XP growth per level up to the linear cap (L -> L+1 requires min(1500, 100 * L) XP). */
+   LEVEL_STEP_UNIT: 100,
+   /** Maximum XP required for any single level-up after Level 15. */
+   LEVEL_STEP_CAP: 1500,
+   /** Maximum all-time XP a freshly spawned synthetic bot can initialize with (0 monthly XP). */
+   BOT_SEED_MAX_ALL_TIME_XP: 4500,
+} as const;
+
+/** Monthly ranking calendar configuration (West Africa Time, UTC+1, no DST). */
+export const MONTHLY_RANKING = {
+   TIMEZONE: "Africa/Lagos",
+   TIMEZONE_LABEL: "WAT",
+   UTC_OFFSET_MINUTES: 60,
+} as const;
+
+/** Legacy inactivity decay constants (no longer applied to QuizUp XP). */
 export const INACTIVITY = {
-   /** Number of days of inactivity before rating decay kicks in. */
    THRESHOLD_DAYS: 7,
-   /** ELO points deducted per full week of inactivity. */
    DECAY_PER_WEEK: 15,
 } as const;
 
-/** Rank tiers with rating thresholds and display metadata. */
+/** Legacy rank tiers retained for backwards compatibility. */
 export const RANKS = {
    MASTER: { THRESHOLD: 1700, NAME: "Master", COLOR: "text-purple-400" },
    DIAMOND: { THRESHOLD: 1400, NAME: "Diamond", COLOR: "text-cyan-400" },
@@ -33,13 +88,12 @@ export const RANKS = {
    BRONZE: { THRESHOLD: 0, NAME: "Bronze", COLOR: "text-amber-600" },
 } as const;
 
-/** Experience point reward values for match completion. */
+/** Experience point reward constants (aligned with QUIZUP_XP). */
 export const XP = {
-   /** Base XP awarded for completing a match. */
-   BASE_REWARD: 50,
-   /** Bonus XP awarded for winning. */
-   WIN_BONUS: 100,
-   /** XP awarded per correctly answered question. */
+   BASE_REWARD: QUIZUP_XP.FINISH_BONUS,
+   WIN_BONUS: QUIZUP_XP.WIN_BONUS,
+   DRAW_BONUS: QUIZUP_XP.DRAW_BONUS,
+   PERFECT_BONUS: QUIZUP_XP.PERFECT_BONUS,
    PER_CORRECT: 10,
 } as const;
 

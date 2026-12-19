@@ -46,7 +46,7 @@ export const WordUpContainer = ({
 
    const effectiveUser = authUser || guestUser;
 
-   const { userStats, getRankColor, fetchUserProfile } = useWordUpProfile(effectiveUser);
+   const { userStats, topicProgressMap, monthlyTotalXp, getRankColor, fetchUserProfile } = useWordUpProfile(effectiveUser);
    const { loadPendingMatches } = useAsyncMatchmaking(effectiveUser, "mixed", triggerToast);
 
    const [pendingMatches, setPendingMatches] = useState<any[]>([]);
@@ -255,8 +255,9 @@ export const WordUpContainer = ({
 
          if (config.mode === "live_bot") {
             const { getOrSpawnBotOpponent, botToProfileStats } = await import("./shared/botService");
+            const topicMmr = topicProgressMap[cat]?.rating ?? userStats?.rating ?? 1000;
             const syntheticBot = await getOrSpawnBotOpponent({
-               userRating: userStats?.rating || 600,
+               userRating: Math.max(600, Math.min(1950, topicMmr)),
                category: cat,
             });
             const localMatchId = `bot-marathon-${rawMatchId}`;
@@ -361,7 +362,7 @@ export const WordUpContainer = ({
          console.error("Failed to start marathon:", err);
          triggerToast("Error launching marathon match", TOAST_DURATION.DEFAULT);
       }
-   }, [effectiveUser, marathonConfigCategory, setWordupMode, triggerToast, updateLastCategory, userStats?.rating]);
+   }, [effectiveUser, marathonConfigCategory, setWordupMode, topicProgressMap, triggerToast, updateLastCategory, userStats]);
 
    useEffect(() => {
       const neverAsk = localStorage.getItem("wordup_sound_prompt_never_ask") === "true";
@@ -494,6 +495,8 @@ export const WordUpContainer = ({
          {wordupMode === null && (
             <UnifiedLobby
                userStats={userStats}
+               topicProgressMap={topicProgressMap}
+               monthlyTotalXp={monthlyTotalXp}
                getRankColor={getRankColor}
                allProfiles={allProfiles}
                currentUser={effectiveUser}

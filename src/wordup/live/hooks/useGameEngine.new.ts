@@ -1316,7 +1316,7 @@ export function useGameEngine(props: EngineProps) {
                     }
                 } else {
                     consecutiveRematchesRef.current = 0;
-                    let userRating = 600;
+                    let userRating = 1000;
                     if (props.userId) {
                         try {
                             const { data: catProfile } = await supabase
@@ -1326,17 +1326,17 @@ export function useGameEngine(props: EngineProps) {
                                 .eq("category", category)
                                 .maybeSingle();
                             if (catProfile?.rating) {
-                                userRating = catProfile.rating;
+                                userRating = Math.max(600, Math.min(1950, catProfile.rating));
                             } else {
                                 const { data } = await supabase
                                     .from("wordup_profiles")
                                     .select("rating")
                                     .eq("id", props.userId)
                                     .maybeSingle();
-                                if (data?.rating) userRating = data.rating;
+                                if (data?.rating) userRating = Math.max(600, Math.min(1950, data.rating));
                             }
                         } catch {
-                            // default 600
+                            // default 1000
                         }
                     }
 

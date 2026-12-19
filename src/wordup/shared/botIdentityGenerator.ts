@@ -13,7 +13,8 @@ import {
    fakerPT_BR,
    type Faker,
 } from "@faker-js/faker";
-import { WORDUP_LIMITS } from "../../constants/wordup";
+import { HIDDEN_MMR, QUIZUP_XP, WORDUP_LIMITS } from "../../constants/wordup";
+import { clampHiddenMmr, getLevelFromXp } from "./quizupRanking";
 import {
    estimateUserLocation,
    pickSpawnRegion,
@@ -102,6 +103,7 @@ export interface GeneratedBotIdentity {
    gender: BotGender;
    rating: number;
    xp: number;
+   level: number;
    games_played: number;
    games_won: number;
    games_lost: number;
@@ -206,19 +208,23 @@ export function generateSyntheticBotIdentity(
    const username = buildRealisticUsername(first, last);
    const avatar_url = generateRealisticBotAvatar(`${id}-${username}`, region, gender, username);
 
-   // Initial rating within ±140 of targetUserRating (clamped >= 600)
+   // Bounded hidden matchmaking MMR within ±130 of clamped targetUserRating (strictly 600..1950)
+   const clampedTarget = clampHiddenMmr(targetUserRating, HIDDEN_MMR.BOT_SPAWN_CEILING);
    const ratingOffset = Math.round((Math.random() - 0.48) * 260);
-   const rating = Math.max(600, targetUserRating + ratingOffset);
+   const rating = clampHiddenMmr(clampedTarget + ratingOffset, HIDDEN_MMR.BOT_SPAWN_CEILING);
    const rank_name = getRankNameForRating(rating);
 
-   // Seed plausible initial history so newly spawned profiles don't all look like 0-game accounts
+   // Seed plausible initial all-time history capped at <= Level 10 (4,500 XP).
+   // Monthly XP always starts at 0 — bots only climb monthly rankings from real matches played.
    const games_played = Math.floor(Math.random() * 14) + 2;
    const winRate = Math.min(0.8, Math.max(0.3, 0.42 + (rating - 600) / 2200));
    const games_won = Math.max(1, Math.min(games_played, Math.round(games_played * winRate)));
    const remaining = games_played - games_won;
    const games_tied = remaining > 2 && Math.random() < 0.25 ? 1 : 0;
    const games_lost = Math.max(0, remaining - games_tied);
-   const xp = games_played * 50 + games_won * 100 + games_played * 45;
+   const rawSeedXp = games_played * 130 + games_won * 100;
+   const xp = Math.min(QUIZUP_XP.BOT_SEED_MAX_ALL_TIME_XP, Math.max(150, rawSeedXp));
+   const level = getLevelFromXp(xp);
 
    const bot_personality = generateBotPersonality(rating, region);
 
@@ -230,6 +236,7 @@ export function generateSyntheticBotIdentity(
       gender,
       rating,
       xp,
+      level,
       games_played,
       games_won,
       games_lost,

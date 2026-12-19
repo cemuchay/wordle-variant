@@ -176,8 +176,8 @@ export const WordupTutorialModal = ({ onComplete, onSkip }: WordupTutorialModalP
                 <p className="text-[10px] text-gray-400">Start a match and finish it whenever it's your turn — no rush.</p>
               </div>
               <div className="bg-black/20 border border-gray-700 rounded-xl p-3">
-                <p className="text-[11px] font-black text-white uppercase tracking-wider mb-1">Ranked</p>
-                <p className="text-[10px] text-gray-400">Every match affects your ELO rating. Climb the ranks!</p>
+                <p className="text-[11px] font-black text-white uppercase tracking-wider mb-1">Topic XP &amp; Monthly Ranks</p>
+                <p className="text-[10px] text-gray-400">Every match earns Topic XP toward Levels, Titles, and Monthly Rankings!</p>
               </div>
             </div>
 
@@ -216,33 +216,33 @@ export const WordupTutorialModal = ({ onComplete, onSkip }: WordupTutorialModalP
               </div>
 
               <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-3">
-                <p className="text-[11px] font-black text-yellow-400 uppercase tracking-wider mb-1">ELO Rating</p>
-                <p className="text-[9px] text-gray-500">Win = gain ELO. Lose = lose ELO. Determines your rank.</p>
+                <p className="text-[11px] font-black text-yellow-400 uppercase tracking-wider mb-1">Topic XP &amp; Monthly Reset</p>
+                <p className="text-[9px] text-gray-500">Every match awards Score + Finish (+40) + Win (+100) + Streak XP. Monthly topic leaderboards reset on the 1st (00:00 WAT)!</p>
               </div>
             </div>
 
             <div className="w-full max-w-[240px] text-left">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">Ranks</p>
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">Topic Title Milestones</p>
               <div className="grid grid-cols-5 gap-1">
-                <div className="bg-amber-600/20 border border-amber-600/30 rounded-lg p-1.5 text-center">
-                  <p className="text-[8px] font-black text-amber-500 uppercase">Bronze</p>
-                  <p className="text-[7px] text-gray-500">0+</p>
+                <div className="bg-sky-500/20 border border-sky-400/30 rounded-lg p-1.5 text-center">
+                  <p className="text-[8px] font-black text-sky-300 uppercase">Lv 5</p>
+                  <p className="text-[7px] text-gray-400">Tier 2</p>
                 </div>
-                <div className="bg-slate-300/20 border border-slate-300/30 rounded-lg p-1.5 text-center">
-                  <p className="text-[8px] font-black text-slate-300 uppercase">Silver</p>
-                  <p className="text-[7px] text-gray-500">800+</p>
-                </div>
-                <div className="bg-yellow-400/20 border border-yellow-400/30 rounded-lg p-1.5 text-center">
-                  <p className="text-[8px] font-black text-yellow-400 uppercase">Gold</p>
-                  <p className="text-[7px] text-gray-500">1100+</p>
+                <div className="bg-emerald-500/20 border border-emerald-400/30 rounded-lg p-1.5 text-center">
+                  <p className="text-[8px] font-black text-emerald-300 uppercase">Lv 10</p>
+                  <p className="text-[7px] text-gray-400">Tier 3</p>
                 </div>
                 <div className="bg-cyan-400/20 border border-cyan-400/30 rounded-lg p-1.5 text-center">
-                  <p className="text-[8px] font-black text-cyan-400 uppercase">Diamond</p>
-                  <p className="text-[7px] text-gray-500">1400+</p>
+                  <p className="text-[8px] font-black text-cyan-300 uppercase">Lv 20</p>
+                  <p className="text-[7px] text-gray-400">Tier 4</p>
                 </div>
                 <div className="bg-purple-400/20 border border-purple-400/30 rounded-lg p-1.5 text-center">
-                  <p className="text-[8px] font-black text-purple-400 uppercase">Master</p>
-                  <p className="text-[7px] text-gray-500">1700+</p>
+                  <p className="text-[8px] font-black text-purple-300 uppercase">Lv 30</p>
+                  <p className="text-[7px] text-gray-400">Tier 5</p>
+                </div>
+                <div className="bg-amber-400/20 border border-amber-400/30 rounded-lg p-1.5 text-center">
+                  <p className="text-[8px] font-black text-amber-300 uppercase">Lv 50</p>
+                  <p className="text-[7px] text-gray-400">Legend</p>
                 </div>
               </div>
             </div>
@@ -273,7 +273,7 @@ export const WordupTutorialModal = ({ onComplete, onSkip }: WordupTutorialModalP
               </div>
               <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg px-3 py-2 flex items-center gap-2">
                 <Trophy className="w-3.5 h-3.5 text-yellow-400 shrink-0" />
-                <p className="text-[10px] text-gray-400">Climb from <span className="text-amber-400 font-bold">Bronze</span> to <span className="text-purple-400 font-bold">Master</span>. Every match counts.</p>
+                <p className="text-[10px] text-gray-400">Level up each topic, unlock thematic <span className="text-amber-300 font-bold">Titles</span>, and chase <span className="text-purple-400 font-bold">#1 This Month</span>.</p>
               </div>
             </div>
 

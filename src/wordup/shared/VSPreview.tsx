@@ -1,22 +1,33 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Swords, Trophy, Activity, Loader2 } from "lucide-react";
+import { Swords, Activity, Loader2, Crown } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
 import { WordUpAvatar } from "./WordUpAvatar";
 import { BOT_PROFILES } from "../../utils/wordupQuestionGenerator";
-import { BOT_PROFILES_RATINGS } from "../../constants/wordup";
 import { CATEGORIES } from "./constants";
 import { CATEGORY_STYLE_MAP, DEFAULT_STYLE } from "./categorySelectConstants";
+import {
+   getCurrentRankingMonthWat,
+   getLevelFromXp,
+   getLevelTierClasses,
+   getQuizUpTopicTitle,
+} from "./quizupRanking";
 
 interface VSPreviewProps {
    currentUser: any;
    opponentStats: any;
    matchData: any;
    categoryId: string;
-   getRankColor: (rankName: string) => string;
+   getRankColor?: (rankName: string) => string;
    onCancel?: () => void;
    message?: string;
+}
+
+interface PlayerTopicBadge {
+   level: number;
+   xp: number;
+   monthlyRank: number | null;
 }
 
 export const VSPreview = ({
@@ -24,69 +35,78 @@ export const VSPreview = ({
    opponentStats,
    matchData,
    categoryId,
-   getRankColor,
    onCancel,
    message,
 }: VSPreviewProps) => {
    const [myForm, setMyForm] = useState<string[]>(["W", "W", "L", "W", "W"]);
    const [oppForm, setOppForm] = useState<string[]>(["W", "L", "W", "L", "W"]);
-   const [myCategoryStats, setMyCategoryStats] = useState<any>(null);
-   const [oppCategoryStats, setOppCategoryStats] = useState<any>(null);
+   const [myBadge, setMyBadge] = useState<PlayerTopicBadge>({ level: 1, xp: 0, monthlyRank: null });
+   const [oppBadge, setOppBadge] = useState<PlayerTopicBadge>({
+      level: Math.max(1, opponentStats?.level ?? getLevelFromXp(opponentStats?.xp ?? 0)),
+      xp: opponentStats?.xp ?? 0,
+      monthlyRank: null,
+   });
 
    useEffect(() => {
       let active = true;
       if (!currentUser) return;
 
-      const fetchPlayerDetails = async () => {
-         // 1. Fetch category-specific stats/ELO
-         try {
-            if (categoryId === "mixed") {
-               // Fallback to global statistics if mixed
-               const { data: globalMe } = await supabase
-                  .from("wordup_profiles")
-                  .select("rating, rank_name")
-                  .eq("user_id", currentUser.id)
-                  .maybeSingle();
-               if (globalMe && active) setMyCategoryStats(globalMe);
-            } else {
-               const { data: catMe } = await supabase
-                  .from("wordup_category_profiles")
-                  .select("rating, rank_name")
-                  .eq("user_id", currentUser.id)
-                  .eq("category", categoryId)
-                  .maybeSingle();
-               if (catMe && active) setMyCategoryStats(catMe);
-            }
-         } catch (e) {
-            console.warn("Failed to fetch category stats for current user:", e);
-         }
+      const resolvedCategory = categoryId || "mixed";
+      const currentMonth = getCurrentRankingMonthWat();
 
-         // 2. Fetch category-specific stats for Opponent (real or synthetic bot profile)
+      const fetchTopicBadge = async (uid: string): Promise<PlayerTopicBadge> => {
+         try {
+            const [{ data: catRow }, { data: monthRow }] = await Promise.all([
+               supabase
+                  .from("wordup_category_profiles")
+                  .select("xp, level")
+                  .eq("user_id", uid)
+                  .eq("category", resolvedCategory)
+                  .maybeSingle(),
+               supabase
+                  .from("wordup_monthly_rankings")
+                  .select("monthly_xp")
+                  .eq("period_month", currentMonth)
+                  .eq("user_id", uid)
+                  .eq("category", resolvedCategory)
+                  .maybeSingle(),
+            ]);
+
+            const xp = Number(catRow?.xp) || 0;
+            const level = Math.max(1, Number(catRow?.level) || getLevelFromXp(xp));
+
+            let monthlyRank: number | null = null;
+            if (monthRow && Number(monthRow.monthly_xp) > 0) {
+               const { count } = await supabase
+                  .from("wordup_monthly_rankings")
+                  .select("user_id", { count: "exact", head: true })
+                  .eq("period_month", currentMonth)
+                  .eq("category", resolvedCategory)
+                  .gt("monthly_xp", Number(monthRow.monthly_xp));
+               if (count !== null) monthlyRank = count + 1;
+            }
+            return { level, xp, monthlyRank };
+         } catch {
+            return { level: 1, xp: 0, monthlyRank: null };
+         }
+      };
+
+      const fetchPlayerDetails = async () => {
+         const myInfo = await fetchTopicBadge(currentUser.id);
+         if (active) setMyBadge(myInfo);
+
          const oppUserId = opponentStats?.id || matchData?.player2_id;
          if (oppUserId && oppUserId !== "00000000-0000-0000-0000-000000000b0b") {
-            try {
-               if (categoryId === "mixed") {
-                  const { data: globalOpp } = await supabase
-                     .from("wordup_profiles")
-                     .select("rating, rank_name")
-                     .eq("id", oppUserId)
-                     .maybeSingle();
-                  if (globalOpp && active) setOppCategoryStats(globalOpp);
-               } else {
-                  const { data: catOpp } = await supabase
-                     .from("wordup_category_profiles")
-                     .select("rating, rank_name")
-                     .eq("user_id", oppUserId)
-                     .eq("category", categoryId)
-                     .maybeSingle();
-                  if (catOpp && active) setOppCategoryStats(catOpp);
-               }
-            } catch (e) {
-               console.warn("Failed to fetch category stats for opponent:", e);
+            const oppInfo = await fetchTopicBadge(oppUserId);
+            if (active) {
+               setOppBadge({
+                  level: Math.max(oppInfo.level, opponentStats?.level ?? 1),
+                  xp: Math.max(oppInfo.xp, opponentStats?.xp ?? 0),
+                  monthlyRank: oppInfo.monthlyRank,
+               });
             }
          }
 
-         // 3. Fetch recent matches for form (last 5 games)
          const buildSeededForm = (seedStr: string) => {
             const outcomes = ["W", "L", "W", "W", "D", "L", "W"];
             const res: string[] = [];
@@ -139,16 +159,15 @@ export const VSPreview = ({
          }
       };
 
-      fetchPlayerDetails();
+      void fetchPlayerDetails();
 
       return () => {
          active = false;
       };
-   }, [currentUser, opponentStats?.id, matchData?.player2_id, matchData?.is_bot_match, categoryId]);
+   }, [currentUser, opponentStats?.id, opponentStats?.level, opponentStats?.xp, matchData?.player2_id, matchData?.is_bot_match, categoryId]);
 
    const myName = currentUser?.user_metadata?.username || currentUser?.user_metadata?.full_name || "You";
-   const myRating = myCategoryStats?.rating ?? 600;
-   const myRank = myCategoryStats?.rank_name ?? "Bronze";
+   const myTitle = getQuizUpTopicTitle(categoryId, myBadge.level);
 
    const isBot = matchData?.is_bot_match;
    const botProfileKey = matchData?.bot_profile;
@@ -157,19 +176,7 @@ export const VSPreview = ({
       opponentStats?.username ||
       (isBot ? (BOT_PROFILES[botProfileKey]?.name || "Opponent") : "Opponent");
 
-   const getBotRank = (rating: number) => {
-      return rating >= 1700 ? "Master" : rating >= 1400 ? "Diamond" : rating >= 1100 ? "Gold" : rating >= 800 ? "Silver" : "Bronze";
-   };
-
-   const oppRating =
-      oppCategoryStats?.rating ??
-      opponentStats?.rating ??
-      (isBot ? (BOT_PROFILES_RATINGS[botProfileKey] || 1000) : 600);
-
-   const oppRank =
-      oppCategoryStats?.rank_name ??
-      opponentStats?.rank_name ??
-      getBotRank(oppRating);
+   const oppTitle = getQuizUpTopicTitle(categoryId, oppBadge.level);
 
    const myAvatarUrl = currentUser?.user_metadata?.avatar_url;
    const oppAvatarUrl =
@@ -182,7 +189,7 @@ export const VSPreview = ({
       return "bg-white/20 text-white";
    };
 
-   const categoryObj = CATEGORIES.find(c => c.id === categoryId) || CATEGORIES[0];
+   const categoryObj = CATEGORIES.find((c) => c.id === categoryId) || CATEGORIES[0];
    const catStyle = CATEGORY_STYLE_MAP[categoryObj.id] || DEFAULT_STYLE;
 
    return (
@@ -194,7 +201,7 @@ export const VSPreview = ({
       >
          {/* Category Label Pill */}
          <div className="pt-4 px-5 flex flex-col items-center z-10 shrink-0">
-            <span className="text-[9px] font-black uppercase tracking-widest text-[#E85151]">Match Category</span>
+            <span className="text-[9px] font-black uppercase tracking-widest text-[#E85151]">Match Topic</span>
             <div className="flex items-center gap-1.5 mt-1 bg-white/5 border border-white/10 px-3 py-1 rounded-full">
                <span className="text-xs">{catStyle.emoji}</span>
                <span className="text-xs font-black uppercase text-white tracking-wider">{categoryObj.name}</span>
@@ -219,14 +226,19 @@ export const VSPreview = ({
                </div>
                <div>
                   <h3 className="text-sm font-black text-white uppercase tracking-wider">{myName}</h3>
-                  <div className="flex items-center gap-1.5 justify-center mt-1">
-                     <span className={`text-[8.5px] font-black uppercase px-2 py-0.5 rounded-md border ${getRankColor(myRank)}`}>
-                        {myRank}
+                  <div className="flex items-center gap-1.5 justify-center mt-1 flex-wrap">
+                     <span className={`text-[8.5px] font-black uppercase px-2 py-0.5 rounded-md border ${getLevelTierClasses(myBadge.level)}`}>
+                        Lv {myBadge.level}
                      </span>
-                     <span className="text-[10px] text-white/90 font-black flex items-center gap-0.5">
-                        <Trophy size={11} className="text-yellow-500" />
-                        {myRating} ELO
+                     <span className="text-[10px] text-white/85 font-black uppercase tracking-wider">
+                        {myTitle}
                      </span>
+                     {myBadge.monthlyRank !== null && myBadge.monthlyRank <= 10 && (
+                        <span className="text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-amber-300 inline-flex items-center gap-0.5">
+                           <Crown size={9} />
+                           #{myBadge.monthlyRank}
+                        </span>
+                     )}
                   </div>
                </div>
 
@@ -257,7 +269,6 @@ export const VSPreview = ({
                className="w-12 h-12 rounded-full bg-[#E85151] border-2 border-[#121212] flex items-center justify-center text-white font-black shadow-lg shadow-[#E85151]/30 relative"
             >
                <Swords size={18} className="stroke-3 animate-pulse" />
-               {/* Pulse Ring */}
                <div className="absolute -inset-1 rounded-full border border-[#E85151]/40 animate-ping opacity-45" />
             </motion.div>
          </div>
@@ -280,14 +291,19 @@ export const VSPreview = ({
                </div>
                <div>
                   <h3 className="text-sm font-black text-white uppercase tracking-wider">{oppName}</h3>
-                  <div className="flex items-center gap-1.5 justify-center mt-1">
-                     <span className={`text-[8.5px] font-black uppercase px-2 py-0.5 rounded-md border ${getRankColor(oppRank)}`}>
-                        {oppRank}
+                  <div className="flex items-center gap-1.5 justify-center mt-1 flex-wrap">
+                     <span className={`text-[8.5px] font-black uppercase px-2 py-0.5 rounded-md border ${getLevelTierClasses(oppBadge.level)}`}>
+                        Lv {oppBadge.level}
                      </span>
-                     <span className="text-[10px] text-white/90 font-black flex items-center gap-0.5">
-                        <Trophy size={11} className="text-yellow-500" />
-                        {oppRating} ELO
+                     <span className="text-[10px] text-white/85 font-black uppercase tracking-wider">
+                        {oppTitle}
                      </span>
+                     {oppBadge.monthlyRank !== null && oppBadge.monthlyRank <= 10 && (
+                        <span className="text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-amber-300 inline-flex items-center gap-0.5">
+                           <Crown size={9} />
+                           #{oppBadge.monthlyRank}
+                        </span>
+                     )}
                   </div>
                </div>
 

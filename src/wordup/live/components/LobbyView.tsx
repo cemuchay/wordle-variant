@@ -10,6 +10,7 @@ import { safeLocalStorage } from "../../../utils/storage";
 import { CategorySelectModal } from "../../shared/CategorySelectModal";
 import { CATEGORY_STYLE_MAP } from "../../shared/categorySelectConstants";
 import { RankingView } from "../../shared/RankingView";
+import { formatXp, getLevelFromXp, getLevelTierClasses } from "../../shared/quizupRanking";
 
 interface LobbyViewProps {
    userStats: ProfileStats | null;
@@ -33,7 +34,6 @@ export const LobbyView = ({
    category,
    setCategory,
    startMatchmaking,
-   getRankColor,
    currentUser,
    onSelectHistoryMatch,
    soundEnabled,
@@ -156,13 +156,13 @@ export const LobbyView = ({
                   {userStats && (
                      <div className="grid grid-cols-3 bg-white/5 border border-white/10 rounded-2xl p-4 text-center">
                         <div>
-                           <p className="text-[9px] text-white/40 font-bold uppercase tracking-wider">Rating</p>
-                           <p className="text-lg font-black text-white">{userStats.rating} ELO</p>
+                           <p className="text-[9px] text-white/40 font-bold uppercase tracking-wider">Total XP</p>
+                           <p className="text-lg font-black text-white">{formatXp(userStats.xp)} XP</p>
                         </div>
                         <div>
-                           <p className="text-[9px] text-white/40 font-bold uppercase tracking-wider">Rank</p>
-                           <p className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getRankColor(userStats.rank_name)}`}>
-                              {userStats.rank_name}
+                           <p className="text-[9px] text-white/40 font-bold uppercase tracking-wider">Level</p>
+                           <p className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-lg border inline-block mt-1 ${getLevelTierClasses(userStats.total_level ?? getLevelFromXp(userStats.xp))}`}>
+                              Lv {userStats.total_level ?? getLevelFromXp(userStats.xp)}
                            </p>
                         </div>
                         <div>
@@ -228,7 +228,7 @@ export const LobbyView = ({
                   exit={{ opacity: 0, y: -10 }}
                   className="space-y-4"
                >
-                  <RankingView currentUser={currentUser} userStats={userStats} />
+                  <RankingView currentUser={currentUser} userStats={userStats} allowTopicPicker />
                </motion.div>
             )}
 

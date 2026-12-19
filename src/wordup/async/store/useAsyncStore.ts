@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { type WordUpQuestion } from "../../../utils/wordupQuestionGenerator";
-import { type ProfileStats } from "../../shared/types";
+import { type ProfileStats, type RecordedMatchReward } from "../../shared/types";
 import { safeLocalStorage, safeSessionStorage } from "../../../utils/storage";
 import { postProcessQuestions } from "../../../utils/wordupQuestionPostProcessor";
 
@@ -23,6 +23,7 @@ interface AsyncState {
    timeLeft: number;
    maxTime: number;
    pendingChallengePlayer: any | null;
+   lastMatchReward: RecordedMatchReward | null;
 
    setIsBattlePlaying: (playing: boolean) => void;
    setView: (view: AsyncView) => void;
@@ -39,6 +40,7 @@ interface AsyncState {
    setMaxTime: (time: number) => void;
    setActiveTab: (tab: AsyncTab) => void;
    setPendingChallengePlayer: (player: any | null) => void;
+   setLastMatchReward: (reward: RecordedMatchReward | null) => void;
    resetGame: () => void;
 }
 
@@ -58,6 +60,7 @@ export const useAsyncStore = create<AsyncState>((set) => ({
    timeLeft: 10.0,
    maxTime: 10.0,
    pendingChallengePlayer: null,
+   lastMatchReward: null,
 
    setIsBattlePlaying: (playing) => set({ isBattlePlaying: playing }),
    setView: (view) => set({ view }),
@@ -84,6 +87,7 @@ export const useAsyncStore = create<AsyncState>((set) => ({
       set({ activeTab });
    },
    setPendingChallengePlayer: (pendingChallengePlayer) => set({ pendingChallengePlayer }),
+   setLastMatchReward: (lastMatchReward) => set({ lastMatchReward }),
    resetGame: () => {
       safeLocalStorage.removeItem("wordup_async_active_game");
       set({
@@ -98,6 +102,7 @@ export const useAsyncStore = create<AsyncState>((set) => ({
          selectedAnswer: null,
          revealAnswers: false,
          pendingChallengePlayer: null,
+         lastMatchReward: null,
       });
    },
 }));
