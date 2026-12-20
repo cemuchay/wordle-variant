@@ -1,93 +1,99 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { X, Sparkles, Trophy, ArrowRight } from 'lucide-react';
+import { X, Sparkles, Trophy, ArrowRight, Play, Flame } from 'lucide-react';
+import type { RankedRecommendation } from '../../lib/engagement/types';
 
 export interface VictorySplashOverlayProps {
   score: number; // number of guesses used, e.g. 1 to 6
   maxAttempts?: number; // total attempts allowed, default 6
   targetWord?: string;
   onDismiss: () => void;
-  durationSeconds?: number; // default 4.5
+  durationSeconds?: number;
+  /** Optional #1 personalized continuation picked by Variant Pulse */
+  nextRecommendation?: RankedRecommendation | null;
+  onLaunchRecommendation?: (rec: RankedRecommendation) => void;
+  /** Play-and-go Sprinters receive a faster, snappier celebration */
+  isFastPace?: boolean;
 }
 
 interface ScoreTheme {
   title: string;
   subtitle: string;
-  badgeText: string;
+  tierLabel: string;
   gradientText: string;
   badgeBg: string;
   badgeBorder: string;
   badgeGlow: string;
-  cardGlow: string;
   accentColors: string[];
+  fireworksIntensity: 'full' | 'light' | 'clutch';
 }
 
 const SCORE_THEMES: Record<number, ScoreTheme> = {
   1: {
     title: 'UNBELIEVABLE!',
     subtitle: 'A legendary hole-in-one guess!',
-    badgeText: '1 / 6 • HOLE IN ONE',
+    tierLabel: 'HOLE IN ONE',
     gradientText: 'from-amber-300 via-rose-400 to-cyan-300',
     badgeBg: 'bg-gradient-to-r from-amber-500/20 via-pink-500/20 to-cyan-500/20',
     badgeBorder: 'border-amber-400/50',
     badgeGlow: 'shadow-[0_0_25px_rgba(251,191,36,0.5)]',
-    cardGlow: 'shadow-[0_0_60px_rgba(236,72,153,0.3)]',
     accentColors: ['#FF0055', '#FF7700', '#FFDD00', '#00FF66', '#00E5FF', '#9D00FF', '#FFFFFF'],
+    fireworksIntensity: 'full',
   },
   2: {
     title: 'MAGNIFICENT!',
     subtitle: 'Masterful deduction in just 2 turns!',
-    badgeText: '2 / 6 • MASTER CLASS',
+    tierLabel: 'MASTER CLASS',
     gradientText: 'from-cyan-300 via-teal-200 to-indigo-300',
     badgeBg: 'bg-cyan-500/20',
     badgeBorder: 'border-cyan-400/50',
     badgeGlow: 'shadow-[0_0_25px_rgba(34,211,238,0.5)]',
-    cardGlow: 'shadow-[0_0_60px_rgba(34,211,238,0.3)]',
     accentColors: ['#00F5D4', '#00BBF9', '#7B2CBF', '#9B5DE5', '#F15BB5', '#FFFFFF'],
+    fireworksIntensity: 'full',
   },
   3: {
     title: 'OUTSTANDING!',
     subtitle: 'Sharp mind! Crushed it on turn 3!',
-    badgeText: '3 / 6 • SHARP MIND',
+    tierLabel: 'SHARP MIND',
     gradientText: 'from-emerald-300 via-green-200 to-teal-300',
     badgeBg: 'bg-emerald-500/20',
     badgeBorder: 'border-emerald-400/50',
     badgeGlow: 'shadow-[0_0_25px_rgba(52,211,153,0.5)]',
-    cardGlow: 'shadow-[0_0_60px_rgba(52,211,153,0.3)]',
     accentColors: ['#10B981', '#34D399', '#6EE7B7', '#FBBF24', '#06B6D4', '#FFFFFF'],
+    fireworksIntensity: 'full',
   },
   4: {
     title: 'GREAT JOB!',
-    subtitle: 'Solid victory and excellent strategy!',
-    badgeText: '4 / 6 • SOLID WIN',
+    subtitle: 'Solid victory and clean deduction.',
+    tierLabel: 'SOLID WIN',
     gradientText: 'from-amber-300 via-orange-300 to-yellow-200',
     badgeBg: 'bg-amber-500/20',
     badgeBorder: 'border-amber-400/50',
-    badgeGlow: 'shadow-[0_0_25px_rgba(251,191,36,0.5)]',
-    cardGlow: 'shadow-[0_0_60px_rgba(245,158,11,0.3)]',
-    accentColors: ['#F59E0B', '#FBBF24', '#F97316', '#EF4444', '#EC4899', '#FFFFFF'],
+    badgeGlow: 'shadow-[0_0_20px_rgba(251,191,36,0.4)]',
+    accentColors: ['#F59E0B', '#FBBF24', '#F97316', '#34D399', '#FFFFFF'],
+    fireworksIntensity: 'light',
   },
   5: {
     title: 'WELL DONE!',
-    subtitle: 'Patience and persistence paid off!',
-    badgeText: '5 / 6 • WELL PLAYED',
+    subtitle: 'Patience and persistence paid off.',
+    tierLabel: 'WELL PLAYED',
     gradientText: 'from-orange-300 via-rose-300 to-pink-300',
     badgeBg: 'bg-orange-500/20',
     badgeBorder: 'border-orange-400/50',
-    badgeGlow: 'shadow-[0_0_25px_rgba(249,115,22,0.5)]',
-    cardGlow: 'shadow-[0_0_60px_rgba(244,63,94,0.3)]',
-    accentColors: ['#FB7185', '#F43F5E', '#FB923C', '#F59E0B', '#C084FC', '#FFFFFF'],
+    badgeGlow: 'shadow-[0_0_20px_rgba(249,115,22,0.4)]',
+    accentColors: ['#FB7185', '#F43F5E', '#FB923C', '#F59E0B', '#FFFFFF'],
+    fireworksIntensity: 'light',
   },
   6: {
     title: 'CLUTCH WIN!',
     subtitle: 'Down to the final wire — nerves of steel!',
-    badgeText: '6 / 6 • CLUTCH FINISH',
+    tierLabel: 'CLUTCH FINISH',
     gradientText: 'from-fuchsia-400 via-purple-300 to-pink-400',
     badgeBg: 'bg-fuchsia-500/20',
     badgeBorder: 'border-fuchsia-400/50',
     badgeGlow: 'shadow-[0_0_25px_rgba(217,70,239,0.5)]',
-    cardGlow: 'shadow-[0_0_60px_rgba(168,85,247,0.3)]',
     accentColors: ['#E879F9', '#D946EF', '#A855F7', '#38BDF8', '#F43F5E', '#FFFFFF'],
+    fireworksIntensity: 'clutch',
   },
 };
 
@@ -113,7 +119,6 @@ interface Particle {
   size: number;
   gravity: number;
   friction: number;
-  shimmer: boolean;
 }
 
 interface Rocket {
@@ -124,49 +129,73 @@ interface Rocket {
   vy: number;
   color: string;
   colors: string[];
-  trail: { x: number; y: number; alpha: number }[];
+  trail: { x: number; y: number }[];
 }
 
 export const VictorySplashOverlay: React.FC<VictorySplashOverlayProps> = ({
   score,
+  maxAttempts = 6,
   targetWord,
   onDismiss,
-  durationSeconds = 5,
+  durationSeconds,
+  nextRecommendation = null,
+  onLaunchRecommendation,
+  isFastPace = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [timeLeft, setTimeLeft] = useState(durationSeconds);
+  const clampedScore = Math.max(1, Math.min(6, Math.round(score || 1)));
+  const isValidScore = score >= 1 && score <= Math.max(6, maxAttempts);
+  const theme = SCORE_THEMES[clampedScore] || SCORE_THEMES[4];
 
-  // Victory splash only plays for high achievements: scores 1, 2, or 3
-  if (score < 1 || score > 3) {
-    return null;
-  }
+  // Adaptive duration: brisk for Sprinters and 4–5/6 wins, celebratory for 1–3/6 & 6/6 Clutch
+  const effectiveDuration =
+    durationSeconds ??
+    (theme.fireworksIntensity === 'full'
+      ? isFastPace
+        ? 3.2
+        : 4.2
+      : theme.fireworksIntensity === 'clutch'
+        ? isFastPace
+          ? 3.0
+          : 3.6
+        : isFastPace
+          ? 2.4
+          : 3.0);
 
-  const theme = SCORE_THEMES[score];
-
-  // Auto-dismiss countdown
+  // Single-timer auto-dismiss + Escape shortcut (zero 20Hz React re-renders!)
   useEffect(() => {
-    const startTime = performance.now();
-    const interval = setInterval(() => {
-      const elapsed = (performance.now() - startTime) / 1000;
-      const remaining = Math.max(0, durationSeconds - elapsed);
-      setTimeLeft(remaining);
-      if (remaining <= 0) {
-        clearInterval(interval);
+    if (!isValidScore) return;
+    const dismissTimer = window.setTimeout(() => {
+      onDismiss();
+    }, effectiveDuration * 1000);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
         onDismiss();
       }
-    }, 50);
+    };
+    window.addEventListener('keydown', handleKeyDown);
 
-    return () => clearInterval(interval);
-  }, [durationSeconds, onDismiss]);
+    return () => {
+      window.clearTimeout(dismissTimer);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isValidScore, effectiveDuration, onDismiss]);
 
-  // High-performance Fireworks Canvas Engine
+  // GPU-friendly Canvas Fireworks Layer
   useEffect(() => {
+    if (!isValidScore) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animId: number;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) return;
+
+    let animId = 0;
     let width = (canvas.width = window.innerWidth);
     let height = (canvas.height = window.innerHeight);
 
@@ -180,10 +209,10 @@ export const VictorySplashOverlay: React.FC<VictorySplashOverlayProps> = ({
     const particles: Particle[] = [];
     const rockets: Rocket[] = [];
 
-    const spawnBurst = (x: number, y: number, colorPool: string[], count = 35) => {
+    const spawnBurst = (x: number, y: number, colorPool: string[], count = 32) => {
       for (let i = 0; i < count; i++) {
         const angle = (Math.PI * 2 * i) / count + (Math.random() * 0.2 - 0.1);
-        const speed = Math.random() * 6 + 2;
+        const speed = Math.random() * 5.5 + 2;
         const color = colorPool[Math.floor(Math.random() * colorPool.length)];
         particles.push({
           x,
@@ -192,25 +221,24 @@ export const VictorySplashOverlay: React.FC<VictorySplashOverlayProps> = ({
           vy: Math.sin(angle) * speed,
           color,
           alpha: 1,
-          decay: Math.random() * 0.02 + 0.015,
-          size: Math.random() * 2.5 + 1.5,
+          decay: Math.random() * 0.02 + 0.016,
+          size: Math.random() * 2.4 + 1.4,
           gravity: 0.12,
           friction: 0.96,
-          shimmer: false,
         });
       }
     };
 
     const launchRocket = (startX?: number, colorPool?: string[]) => {
       const x = startX !== undefined ? startX : width * 0.15 + Math.random() * (width * 0.7);
-      const targetY = height * 0.18 + Math.random() * (height * 0.35);
+      const targetY = height * 0.18 + Math.random() * (height * 0.32);
       const colors = colorPool || (Math.random() > 0.3 ? RAINBOW_SPECTRUM : theme.accentColors);
       const color = colors[Math.floor(Math.random() * colors.length)];
       rockets.push({
         x,
         y: height + 10,
         targetY,
-        vx: (Math.random() - 0.5) * 2.5,
+        vx: (Math.random() - 0.5) * 2.2,
         vy: -(Math.random() * 4 + 11),
         color,
         colors,
@@ -218,34 +246,43 @@ export const VictorySplashOverlay: React.FC<VictorySplashOverlayProps> = ({
       });
     };
 
-    // Initial celebratory opening volley
-    launchRocket(width * 0.25, RAINBOW_SPECTRUM);
-    launchRocket(width * 0.5, theme.accentColors);
-    launchRocket(width * 0.75, RAINBOW_SPECTRUM);
+    // Tiered opening volley
+    if (theme.fireworksIntensity === 'full') {
+      launchRocket(width * 0.25, RAINBOW_SPECTRUM);
+      launchRocket(width * 0.5, theme.accentColors);
+      launchRocket(width * 0.75, RAINBOW_SPECTRUM);
+    } else if (theme.fireworksIntensity === 'clutch') {
+      launchRocket(width * 0.3, theme.accentColors);
+      launchRocket(width * 0.7, theme.accentColors);
+    } else {
+      spawnBurst(width * 0.5, height * 0.28, theme.accentColors, 28);
+    }
 
-    // Periodic launch intervals
     let lastLaunchTime = performance.now();
+    const launchIntervalMs =
+      theme.fireworksIntensity === 'full'
+        ? 680
+        : theme.fireworksIntensity === 'clutch'
+          ? 950
+          : 1800;
 
     const loop = (timestamp: number) => {
       ctx.clearRect(0, 0, width, height);
 
-      // Launch new rockets at rhythmic intervals
-      if (timestamp - lastLaunchTime > 650) {
+      if (theme.fireworksIntensity !== 'light' && timestamp - lastLaunchTime > launchIntervalMs) {
         launchRocket();
         lastLaunchTime = timestamp;
       }
 
-      // Update & Draw Rockets
       for (let i = rockets.length - 1; i >= 0; i--) {
         const r = rockets[i];
         r.x += r.vx;
         r.y += r.vy;
-        r.vy += 0.15; // rocket gravity deceleration
+        r.vy += 0.15;
 
-        r.trail.push({ x: r.x, y: r.y, alpha: 1 });
+        r.trail.push({ x: r.x, y: r.y });
         if (r.trail.length > 5) r.trail.shift();
 
-        // Draw trail
         ctx.beginPath();
         for (let j = 0; j < r.trail.length; j++) {
           const pt = r.trail[j];
@@ -257,21 +294,18 @@ export const VictorySplashOverlay: React.FC<VictorySplashOverlayProps> = ({
         }
         ctx.stroke();
 
-        // Rocket head spark
         ctx.beginPath();
         ctx.fillStyle = '#FFFFFF';
         ctx.globalAlpha = 1;
         ctx.arc(r.x, r.y, 2, 0, Math.PI * 2);
         ctx.fill();
 
-        // Explode condition
         if (r.y <= r.targetY || r.vy >= -1) {
-          spawnBurst(r.x, r.y, r.colors, 35);
+          spawnBurst(r.x, r.y, r.colors, theme.fireworksIntensity === 'full' ? 34 : 26);
           rockets.splice(i, 1);
         }
       }
 
-      // Update & Draw Particles (batched without heavy shadowBlur)
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.vx *= p.friction;
@@ -302,123 +336,145 @@ export const VictorySplashOverlay: React.FC<VictorySplashOverlayProps> = ({
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', handleResize);
     };
-  }, [theme]);
+  }, [isValidScore, theme]);
 
-  const progressPercent = Math.max(0, (timeLeft / durationSeconds) * 100);
+  if (!isValidScore) {
+    return null;
+  }
+
+  const badgeText = `${score} / ${maxAttempts} • ${theme.tierLabel}`;
+  const hasQuickLaunch = Boolean(nextRecommendation && onLaunchRecommendation);
 
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 0.97 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-transparent select-none pointer-events-none"
+      transition={{ duration: 0.25, ease: 'easeOut' }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-black/35 select-none pointer-events-none"
     >
       {/* Main Victory Card */}
       <motion.div
-        initial={{ scale: 0.82, y: 25, opacity: 0 }}
+        initial={{ scale: 0.86, y: 20, opacity: 0 }}
         animate={{ scale: 1, y: 0, opacity: 1 }}
-        exit={{ scale: 0.9, y: 15, opacity: 0 }}
-        transition={{ type: 'spring', damping: 22, stiffness: 280 }}
-        className={`pointer-events-auto relative z-10 w-[92%] max-w-md mx-auto p-6 sm:p-8 rounded-3xl bg-slate-950/40 border border-white/15 backdrop-blur-md shadow-2xl flex flex-col items-center text-center text-white`}
+        exit={{ scale: 0.92, y: 12, opacity: 0 }}
+        transition={{ type: 'spring', damping: 24, stiffness: 300 }}
+        className="pointer-events-auto relative z-10 w-[92%] max-w-md mx-auto p-6 sm:p-7 rounded-3xl bg-[#121216]/85 border border-white/15 backdrop-blur-xl shadow-2xl flex flex-col items-center text-center text-white"
       >
-        {/* Animated Trophy / Sparkle Icon */}
+        {/* Animated Trophy / Flame Icon */}
         <motion.div
           animate={{
-            rotate: [0, -8, 8, -4, 4, 0],
-            scale: [1, 1.1, 1],
+            rotate: [0, -6, 6, -3, 3, 0],
+            scale: [1, 1.08, 1],
           }}
           transition={{
-            duration: 2.2,
+            duration: 2.0,
             repeat: Infinity,
             ease: 'easeInOut',
           }}
-          className={`w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center mb-4 ${theme.badgeBg} border ${theme.badgeBorder} ${theme.badgeGlow}`}
+          className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl flex items-center justify-center mb-3.5 ${theme.badgeBg} border ${theme.badgeBorder} ${theme.badgeGlow}`}
         >
-          <Trophy className="w-9 h-9 sm:w-11 sm:h-11 text-yellow-300 drop-shadow-[0_0_12px_rgba(253,224,71,0.8)]" />
+          {theme.fireworksIntensity === 'clutch' ? (
+            <Flame className="w-8 h-8 text-fuchsia-300 drop-shadow-[0_0_12px_rgba(232,121,249,0.8)]" />
+          ) : (
+            <Trophy className="w-8 h-8 text-yellow-300 drop-shadow-[0_0_12px_rgba(253,224,71,0.8)]" />
+          )}
         </motion.div>
 
         {/* Celebratory Tier Badge */}
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs sm:text-sm font-bold tracking-wider uppercase border mb-3 ${theme.badgeBg} ${theme.badgeBorder} text-white/90`}
+        <div
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase border mb-2.5 ${theme.badgeBg} ${theme.badgeBorder} text-white/95`}
         >
-          <Sparkles className="w-3.5 h-3.5 text-yellow-300 animate-spin" style={{ animationDuration: '4s' }} />
-          <span>{theme.badgeText}</span>
-        </motion.div>
+          <Sparkles className="w-3 h-3 text-yellow-300" />
+          <span>{badgeText}</span>
+        </div>
 
-        {/* Main Victory Title with Rainbow / Tier Gradient */}
-        <motion.h1
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.2 }}
-          className={`text-4xl sm:text-5xl font-black tracking-tight uppercase bg-gradient-to-r ${theme.gradientText} bg-clip-text text-transparent drop-shadow-[0_4px_16px_rgba(0,0,0,0.5)] mb-2`}
+        {/* Main Victory Title */}
+        <h1
+          className={`text-3xl sm:text-4xl font-black tracking-tight uppercase bg-gradient-to-r ${theme.gradientText} bg-clip-text text-transparent mb-1.5`}
         >
           {theme.title}
-        </motion.h1>
+        </h1>
 
-        {/* Subtitle / Accolade */}
-        <motion.p
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.25 }}
-          className="text-sm sm:text-base text-gray-300 font-medium mb-4 max-w-xs"
-        >
+        <p className="text-xs sm:text-sm text-white/70 font-medium mb-4 max-w-xs">
           {theme.subtitle}
-        </motion.p>
+        </p>
 
-        {/* Target Word Display if provided */}
+        {/* Target Word Display */}
         {targetWord && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: 0.3 }}
-            className="mb-5 px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-xs sm:text-sm text-gray-300"
-          >
-            Word of the Day: <span className="font-extrabold tracking-widest text-yellow-300 uppercase">{targetWord}</span>
-          </motion.div>
+          <div className="mb-4 px-3.5 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white/75">
+            Word:{' '}
+            <span className="font-black tracking-widest text-yellow-300 uppercase">
+              {targetWord}
+            </span>
+          </div>
         )}
 
-        {/* Action Button to Continue Immediately */}
-        <motion.button
-          whileHover={{ scale: 1.03 }}
-          whileTap={{ scale: 0.97 }}
-          onClick={onDismiss}
-          className="w-full flex items-center justify-center gap-2 py-3 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-white font-bold text-sm sm:text-base shadow-[0_0_20px_rgba(16,185,129,0.4)] border border-emerald-300/30 transition-all cursor-pointer"
-        >
-          <span>View Game Over & Stats</span>
-          <ArrowRight className="w-4 h-4" />
-        </motion.button>
+        {/* Peak-Dopamine 1-Tap Continuation CTA + View Stats */}
+        <div className="w-full flex flex-col gap-2">
+          {hasQuickLaunch && nextRecommendation && (
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => {
+                onLaunchRecommendation?.(nextRecommendation);
+                onDismiss();
+              }}
+              className="w-full flex items-center justify-between gap-2.5 py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-xs sm:text-sm shadow-[0_0_24px_rgba(16,185,129,0.35)] border border-emerald-200/40 transition-all cursor-pointer text-left"
+            >
+              <div className="min-w-0 flex-1">
+                <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-900/75 leading-none mb-0.5">
+                  Up Next · {nextRecommendation.badgeText || nextRecommendation.ctaLabel}
+                </span>
+                <span className="block truncate">{nextRecommendation.title}</span>
+              </div>
+              <span className="w-8 h-8 rounded-xl bg-slate-950/15 flex items-center justify-center shrink-0">
+                <Play className="w-4 h-4 fill-current" />
+              </span>
+            </motion.button>
+          )}
 
-        {/* Auto-Dismiss Timer Progress Bar */}
-        <div className="w-full mt-4 flex flex-col gap-1">
-          <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+          <button
+            type="button"
+            onClick={onDismiss}
+            className={
+              hasQuickLaunch
+                ? 'w-full flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-2xl bg-white/[0.07] hover:bg-white/[0.13] border border-white/10 text-white/85 font-semibold text-xs transition-all active:scale-98 cursor-pointer'
+                : 'w-full flex items-center justify-center gap-2 py-3 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 text-white font-bold text-sm shadow-[0_0_20px_rgba(16,185,129,0.4)] border border-emerald-300/30 transition-all cursor-pointer'
+            }
+          >
+            <span>See Results &amp; Stats</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {/* Zero-Re-Render GPU Auto-Dismiss Progress Bar */}
+        <div className="w-full mt-3.5">
+          <div className="w-full h-1 bg-white/10 rounded-full overflow-hidden">
             <motion.div
-              className="h-full bg-gradient-to-r from-yellow-400 via-pink-500 to-cyan-400 rounded-full"
-              style={{ width: `${progressPercent}%` }}
-              transition={{ ease: 'linear' }}
+              className="h-full w-full origin-left bg-gradient-to-r from-yellow-400 via-pink-500 to-cyan-400 rounded-full"
+              initial={{ scaleX: 1 }}
+              animate={{ scaleX: 0 }}
+              transition={{ duration: effectiveDuration, ease: 'linear' }}
             />
           </div>
-          <span className="text-[11px] text-gray-400">
-            Continuing in {Math.ceil(timeLeft)}s...
-          </span>
         </div>
       </motion.div>
 
-      {/* Dynamic Canvas Fireworks Layer (Rendered on top of the frosted card) */}
+      {/* Dynamic Canvas Fireworks Layer */}
       <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none w-full h-full z-20" />
 
-      {/* Top Bar with 'X' Close Button */}
+      {/* Top-Right Close Button */}
       <div className="absolute top-4 right-4 z-30 pointer-events-auto">
         <button
+          type="button"
           onClick={onDismiss}
-          className="group flex items-center justify-center w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white/80 hover:text-white border border-white/20 backdrop-blur-lg shadow-lg transition-all duration-200 cursor-pointer"
+          className="group flex items-center justify-center w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 text-white/80 hover:text-white border border-white/20 backdrop-blur-lg shadow-lg transition-all duration-200 cursor-pointer"
           title="Skip to results (Esc)"
           aria-label="Close victory splash"
         >
-          <X className="w-6 h-6 transition-transform group-hover:rotate-90 duration-300" />
+          <X className="w-5 h-5 transition-transform group-hover:rotate-90 duration-300" />
         </button>
       </div>
     </motion.div>

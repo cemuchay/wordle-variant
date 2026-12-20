@@ -41,7 +41,10 @@ import { TIMEOUT } from './constants/game';
 import { motion, AnimatePresence } from "framer-motion";
 import AppLoadingSkeleton from "./components/app/AppLoadingSkeleton";
 import DisconnectedUI from "./components/app/DisconnectedUI";
-import { initTelemetry } from "./lib/telemetry";
+import { initTelemetry, syncTelemetryUser } from "./lib/telemetry";
+import { engagementEngine } from "./lib/engagement/engine";
+import { useLiveEngagementContext } from "./hooks/useLiveEngagementContext";
+import type { RankedRecommendation, EngagementSurface } from "./lib/engagement/types";
 import { flushNotificationQueue } from "./lib/clientPush";
 import { useWordGridStore } from "./store/useWordGridStore";
 import { generateShareText } from "./lib/share";
@@ -69,7 +72,7 @@ function MainApp() {
 
   useEffect(() => {
     const runDeferredBootTasks = () => {
-      initTelemetry();
+      void initTelemetry(user?.id ?? null);
       // Silently check if Sunday auto-generation of weekly Daily Bot Challenge is needed
       autoCreateWeeklyBotChallenge().catch(() => {});
     };
@@ -79,7 +82,15 @@ function MainApp() {
       const t = setTimeout(runDeferredBootTasks, 2500);
       return () => clearTimeout(t);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Sync encrypted cross-device engagement profile whenever auth user resolves or signs in
+  useEffect(() => {
+    if (!isAuthLoading) {
+      syncTelemetryUser(user?.id ?? null);
+    }
+  }, [user?.id, isAuthLoading]);
 
   const [guestBannerLastDismissed, setGuestBannerLastDismissed] = useState(() =>
     safeLocalStorage.getItem('wordle_guest_banner_last_dismissed') ?? '',
@@ -111,6 +122,7 @@ function MainApp() {
   const isBattlePlaying = isBattlePlayingLive || isBattlePlayingAsync;
   const {
     preferences,
+    allProfiles,
     triggerToast,
     date,
     isLoadingDate,
@@ -339,10 +351,14 @@ function MainApp() {
     ) {
       hasShownVictorySplashRef.current = true;
       const score = state.guesses.length || 1;
-      setVictoryScore(score);
-      if (score >= 1 && score <= 3) {
-        setShowVictorySplash(true);
-      }
+      const maxAtt = config?.maxAttempts ?? MAX_ATTEMPTS;
+      const timer = setTimeout(() => {
+        setVictoryScore(score);
+        if (score >= 1 && score <= maxAtt) {
+          setShowVictorySplash(true);
+        }
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [
     state.status,
@@ -352,11 +368,55 @@ function MainApp() {
     isHydrated,
     isAlreadyPlayedTodayOnLoad,
     config?.length,
+    config?.maxAttempts,
   ]);
 
   const handleDismissVictorySplash = useCallback(() => {
     setShowVictorySplash(false);
   }, []);
+
+  const isDailyWonNow = useMemo(
+    () =>
+      state.status === "won" ||
+      state.guesses.some(
+        (g) =>
+          g.length === (config?.length ?? DEFAULT_WORD_LENGTH) &&
+          g.every((r) => r.status === "correct"),
+      ),
+    [state.status, state.guesses, config?.length],
+  );
+
+  // Unified Live Engagement Context across WordGrid, WordUp, Challenges, Marathons, Archive & Leaderboard
+  const liveEngagementContext = useLiveEngagementContext({
+    userId: user?.id,
+    isAuthenticated: Boolean(user),
+    isDailyCompleted: Boolean(state.isGameOver || isAlreadyPlayedTodayOnLoad),
+    isDailyWon: isDailyWonNow,
+    dailyAttempts: state.guesses.length,
+    todayDate: (date as string) || new Date().toISOString().split("T")[0],
+    myChallenges: myChallenges || [],
+    activeDailyMarathons,
+    allProfiles: allProfiles || [],
+    isTabVisible,
+  });
+
+  const pendingArchiveDate = useAppStore((s) => s.pendingArchiveDate);
+  const setPendingArchiveDate = useAppStore((s) => s.setPendingArchiveDate);
+
+  // Top #1 recommendation for the peak-dopamine VictorySplashOverlay 1-tap CTA
+  const victoryNextRecommendation = useMemo(() => {
+    if (!showVictorySplash) return null;
+    const ranked = engagementEngine.getRecommendations({
+      liveContext: liveEngagementContext,
+      surface: "victory_cta",
+    });
+    return ranked[0] || null;
+  }, [showVictorySplash, liveEngagementContext]);
+
+  const isFastPacePlayer = useMemo(() => {
+    if (!showVictorySplash) return false;
+    return engagementEngine.getArchetypeProfile().primary === "sprinter";
+  }, [showVictorySplash]);
 
   const activeNavigationItem = isChatOpen
     ? "chat"
@@ -1187,6 +1247,125 @@ function MainApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeNavigationItem, user, date]);
 
+  // Direct 1-tap launch handler shared by VictorySplashOverlay, PostGameHub & EngagementNudgeHost
+  const handleLaunchMarathonGameDirect = useCallback(
+    (challengeObj: any, participationObj: any, gameIndex: number) => {
+      const rawChallenge = challengeObj?.challenge || challengeObj;
+      if (rawChallenge && participationObj) {
+        useChallengeStore.getState().launchMarathonGame({
+          challenge: rawChallenge,
+          participation: participationObj,
+          gameIndex,
+        });
+        setSelectedChallengeId(rawChallenge.id);
+      }
+      setIsChallengeOpen(true);
+    },
+    [setIsChallengeOpen],
+  );
+
+  const handleLaunchRecommendation = useCallback(
+    (rec: RankedRecommendation, surface: EngagementSurface = "gameover") => {
+      if (surface !== "active_popup") {
+        engagementEngine.recordArmClick(rec.armId, rec.mode, surface);
+      }
+
+      switch (rec.armId) {
+        case "marathon_next_game": {
+          const m = liveEngagementContext.activeMarathon;
+          if (m?.hasJoined && m.participation && m.nextGameIndex !== null) {
+            handleLaunchMarathonGameDirect(m.rawChallenge, m.participation, m.nextGameIndex);
+          } else if (rec.payload?.challengeId) {
+            setSelectedChallengeId(rec.payload.challengeId);
+            handleNavigation("challenges");
+          } else {
+            handleNavigation("challenges");
+          }
+          break;
+        }
+        case "pending_challenge":
+        case "challenge_a_friend": {
+          if (rec.payload?.challengeId) {
+            setSelectedChallengeId(rec.payload.challengeId);
+          }
+          handleNavigation("challenges");
+          break;
+        }
+        case "pending_wordup_turn": {
+          if (rec.payload?.matchId) {
+            useAsyncStore.getState().resetGame();
+            useAsyncStore.getState().setMatchId(rec.payload.matchId);
+            useAsyncStore.getState().setRole(rec.payload.wordupRole || "player2");
+            useAsyncStore.getState().setCategory(rec.payload.wordupCategory || "mixed");
+            useAsyncStore.getState().setView("loading");
+            handleNavigation("wordup");
+            setWordupMode("async");
+          } else {
+            handleNavigation("wordup");
+          }
+          break;
+        }
+        case "wordup_topic_blitz": {
+          if (rec.payload?.wordupCategory) {
+            useAppStore.getState().setPendingWordUpCategory(rec.payload.wordupCategory);
+          }
+          handleNavigation("wordup");
+          break;
+        }
+        case "pending_wordgrid_turn": {
+          if (rec.payload?.matchId && user?.id) {
+            void useWordGridStore.getState().loadMatch(rec.payload.matchId, user.id);
+          }
+          setIsChatOpen(false);
+          setIsChallengeOpen(false);
+          setIsStatsOpen(false);
+          setIsWordUpOpen(true);
+          setIsMoreOpen(true);
+          setMoreGameMode("wordgrid");
+          break;
+        }
+        case "wordgrid_quick_match": {
+          if (user?.id && rec.payload?.startBotWordGrid) {
+            void useWordGridStore.getState().startBotMatch(user.id, "normal", 7, triggerToast);
+          }
+          setIsChatOpen(false);
+          setIsChallengeOpen(false);
+          setIsStatsOpen(false);
+          setIsWordUpOpen(true);
+          setIsMoreOpen(true);
+          setMoreGameMode("wordgrid");
+          break;
+        }
+        case "daily_archive_pick": {
+          setPendingArchiveDate(rec.payload?.archiveDate || null);
+          setFreePlayMode("archive");
+          setIsFreePlayOpen(true);
+          break;
+        }
+        case "upscramble_discover": {
+          setIsChatOpen(false);
+          setIsChallengeOpen(false);
+          setIsStatsOpen(false);
+          setIsWordUpOpen(true);
+          setIsMoreOpen(true);
+          setMoreGameMode("upscramble");
+          break;
+        }
+        case "leaderboard_chase": {
+          handleNavigation("leaderboard");
+          break;
+        }
+        case "practice_unlimited": {
+          setFreePlayMode("guest");
+          setIsFreePlayOpen(true);
+          break;
+        }
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liveEngagementContext.activeMarathon, user?.id, handleLaunchMarathonGameDirect, triggerToast, setPendingArchiveDate],
+  );
+
   if (!isTrustedBoot && (!isHydrated || isLoadingDate || isAuthLoading)) {
     return (
       <AppLoadingSkeleton />
@@ -1381,6 +1560,9 @@ function MainApp() {
                 isMarathonError={isMarathonError}
                 setSelectedChallengeId={setSelectedChallengeId}
                 setIsChallengeOpen={setIsChallengeOpen}
+                liveEngagementContext={liveEngagementContext}
+                onLaunchRecommendation={(rec) => handleLaunchRecommendation(rec, "gameover")}
+                onLaunchMarathonGame={handleLaunchMarathonGameDirect}
               />
             </div>
           </main>
@@ -1551,11 +1733,13 @@ function MainApp() {
           setPreviousWordsOpen: setIsPreviousWordsOpen,
           setWordLookupOpen: setIsWordLookupOpen,
           onSelectLookupWord: actions.onSetGuess,
+          setSelectedChallengeId,
         }}
         gameContext={{
           user: user as AppUser,
           date: date as string,
           guesses: state.guesses,
+          currentGuess: state.currentGuess,
           config,
           usedHint: state.usedHint,
           hintRecord: state.hintRecord,
@@ -1571,6 +1755,10 @@ function MainApp() {
         initialChallengeId={selectedChallengeId}
         activeNavigationItem={activeNavigationItem}
         moreGameMode={moreGameMode}
+        liveEngagementContext={liveEngagementContext}
+        isVictorySplashOpen={showVictorySplash}
+        isPlayingSubgame={isPlayingChallenge || isBattlePlaying || isFreePlayOpen}
+        onLaunchRecommendation={handleLaunchRecommendation}
       />
 
 
@@ -1877,7 +2065,11 @@ function MainApp() {
           <FreePlayModal
             isOpen={isFreePlayOpen}
             initialMode={freePlayMode}
-            onClose={() => setIsFreePlayOpen(false)}
+            initialDate={freePlayMode === "archive" ? pendingArchiveDate : null}
+            onClose={() => {
+              setIsFreePlayOpen(false);
+              setPendingArchiveDate(null);
+            }}
           />
         </Suspense>
       )}
@@ -1890,6 +2082,11 @@ function MainApp() {
               maxAttempts={config?.maxAttempts ?? MAX_ATTEMPTS}
               targetWord={config?.word}
               onDismiss={handleDismissVictorySplash}
+              nextRecommendation={victoryNextRecommendation}
+              onLaunchRecommendation={(rec: RankedRecommendation) =>
+                handleLaunchRecommendation(rec, "victory_cta")
+              }
+              isFastPace={isFastPacePlayer}
             />
           </Suspense>
         )}

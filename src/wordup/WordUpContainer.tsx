@@ -12,6 +12,7 @@ import { useAsyncStore } from "./async/store/useAsyncStore";
 import { decryptMatchQuestions } from "../utils/wordupQuestionGenerator";
 import { wordupAudio } from "../utils/wordupAudio";
 import { useWordUpStore } from "../store/useWordUpStore";
+import { useAppStore } from "../store/useAppStore";
 import { TOAST_DURATION } from "../constants/ui";
 import { MarathonConfigModal } from "./shared/MarathonConfigModal";
 import { type PausedMatch, getPausedGames, removePausedGame } from "./shared/pauseStorage";
@@ -396,6 +397,18 @@ export const WordUpContainer = ({
       useLiveStore.getState().setVsBotOnly(vsBot);
       setWordupMode("live");
    }, [setWordupMode, updateLastCategory]);
+
+   // Consume 1-tap deep-launch category requested by Victory Splash, Game Over Hub, or Active Nudges
+   const pendingWordUpCategory = useAppStore((s) => s.pendingWordUpCategory);
+   useEffect(() => {
+      if (!pendingWordUpCategory || wordupMode !== null) return;
+      const targetCat = pendingWordUpCategory;
+      useAppStore.getState().setPendingWordUpCategory(null);
+      const timer = setTimeout(() => {
+         handlePlayLive(targetCat, false);
+      }, 0);
+      return () => clearTimeout(timer);
+   }, [pendingWordUpCategory, wordupMode, handlePlayLive]);
 
    // Bridge: Play Async Challenge from Unified Lobby
    const handlePlayAsync = useCallback((targetUser: any, catId: string) => {

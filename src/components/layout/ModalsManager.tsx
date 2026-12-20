@@ -14,12 +14,16 @@ const AuthModal = safeLazy(() => import('../AuthModal').then(m => ({ default: m.
 const UserProfileModal = safeLazy(() => import('../UserProfileModal').then(m => ({ default: m.UserProfileModal })));
 const PreviousWordsModal = safeLazy(() => import('../tools/PreviousWordsModal').then(m => ({ default: m.PreviousWordsModal })));
 const WordLookupModal = safeLazy(() => import('../tools/WordLookupModal').then(m => ({ default: m.WordLookupModal })));
+const EngagementNudgeHost = safeLazy(() => import('../engagement/EngagementNudgeHost').then(m => ({ default: m.EngagementNudgeHost })));
 
 import { useAnnouncements } from '../../hooks/useAnnouncements';
 import { usePollAnnouncements } from '../../hooks/usePollAnnouncements';
 import { useChallengeAnnouncement } from '../../hooks/useChallengeAnnouncement';
+import { useEngagementNudge } from '../../hooks/useEngagementNudge';
+import { useChallengeStore } from '../../store/useChallengeStore';
 import { setActiveSection } from '../../lib/telemetry';
 import { StreakMilestoneModal } from '../StreakMilestoneModal';
+import type { LiveEngagementContext, RankedRecommendation } from '../../lib/engagement/types';
 
 interface ModalsManagerProps {
     modals: {
@@ -42,12 +46,14 @@ interface ModalsManagerProps {
         setPreviousWordsOpen?: (open: boolean) => void;
         setWordLookupOpen?: (open: boolean) => void;
         onSelectLookupWord?: (word: string) => void;
+        setSelectedChallengeId?: (id: string | null) => void;
     };
     gameContext: {
         isGameOver: boolean;
         user: AppUser | null;
         date: string;
         guesses: GuessResult[][];
+        currentGuess?: string;
         config: any;
         usedHint: boolean;
         hintRecord?: { index: number; letter: string; row?: number } | null;
@@ -62,6 +68,10 @@ interface ModalsManagerProps {
     initialChallengeId?: string | null;
     activeNavigationItem?: string;
     moreGameMode?: string | null;
+    liveEngagementContext?: LiveEngagementContext | null;
+    isVictorySplashOpen?: boolean;
+    isPlayingSubgame?: boolean;
+    onLaunchRecommendation?: (rec: RankedRecommendation, surface?: 'gameover' | 'victory_cta' | 'active_popup') => void;
 }
 
 export const ModalsManager = ({
@@ -76,6 +86,10 @@ export const ModalsManager = ({
     initialChallengeId,
     activeNavigationItem,
     moreGameMode,
+    liveEngagementContext = null,
+    isVictorySplashOpen = false,
+    isPlayingSubgame = false,
+    onLaunchRecommendation,
 }: ModalsManagerProps) => {
     const { currentAnnouncement, isOpen: isAnnouncementOpen, markAsRead } = useAnnouncements(!!gameContext.user);
 
@@ -90,6 +104,7 @@ export const ModalsManager = ({
         else if (modals.isNotificationsOpen) setActiveSection('notifications-modal');
         else if (modals.isAuthOpen) setActiveSection('auth-modal');
         else if (viewedProfileId) setActiveSection('user-profile-modal');
+        else if (activeNavigationItem === 'more' && (moreGameMode === 'upscramble' || moreGameMode === 'wordscramble')) setActiveSection('upscramble');
         else if (activeNavigationItem === 'more' && moreGameMode === 'wordgrid') setActiveSection('wordgrid');
         else if (activeNavigationItem === 'wordup' || (activeNavigationItem === 'more' && moreGameMode === 'wordup')) setActiveSection('wordup');
         else if (activeNavigationItem === 'challenges') setActiveSection('challenges');
@@ -131,17 +146,51 @@ export const ModalsManager = ({
             viewedProfileId
     );
 
+    const isTypingDaily = Boolean(
+        gameContext.currentGuess && gameContext.currentGuess.replace(/\0/g, '').length > 0,
+    );
+
     const {
         isOpen: isChallengeAnnouncementOpen,
         marathonChallenge,
+        myParticipation: marathonParticipation,
+        marathonGamesState,
         hasJoined: hasJoinedChallenge,
+        isJoining: isJoiningMarathon,
+        joinError: marathonJoinError,
+        joinMarathonNow,
         dismiss: dismissChallengeAnnouncement,
     } = useChallengeAnnouncement({
         userId: gameContext.user?.id,
         activeNavigationItem,
         isChallengeModalOpen: modals.isChallengeOpen,
-        isOtherModalOpen: isAnyModalOpen,
+        isOtherModalOpen: isAnyModalOpen || Boolean(liveEngagementContext),
+        isDailyGameOver: gameContext.isGameOver,
+        isTypingDaily,
+        appDate: gameContext.date,
     });
+
+    const {
+        nudge: activeEngagementNudge,
+        dismissNudge: dismissEngagementNudge,
+        acceptNudge: acceptEngagementNudge,
+    } = useEngagementNudge({
+        liveContext: liveEngagementContext,
+        activeNavigationItem,
+        isTypingDaily,
+        isVictorySplashOpen,
+        isAnyBlockingModalOpen: isAnyModalOpen,
+        isPlayingSubgame,
+    });
+
+    // Merge fresh in-place joined marathon participation into the active marathon item for EngagementNudgeHost
+    const nudgeMarathonItem = liveEngagementContext?.activeMarathon
+        ? {
+            ...liveEngagementContext.activeMarathon,
+            hasJoined: liveEngagementContext.activeMarathon.hasJoined || hasJoinedChallenge,
+            participation: liveEngagementContext.activeMarathon.participation || marathonParticipation,
+        }
+        : null;
 
     useEffect(() => {
         const preloadComponents = () => {
@@ -166,8 +215,31 @@ export const ModalsManager = ({
                     announcement={currentAnnouncement}
                     activePoll={activePoll}
                     marathonChallenge={marathonChallenge}
+                    marathonParticipation={marathonParticipation}
+                    marathonGamesState={marathonGamesState}
                     hasJoinedChallenge={hasJoinedChallenge}
-                    onPlayChallenge={() => {
+                    isJoiningChallenge={isJoiningMarathon}
+                    joinChallengeError={marathonJoinError}
+                    isDailyGameOver={gameContext.isGameOver}
+                    onJoinChallenge={joinMarathonNow}
+                    onLaunchMarathonGame={(challengeObj: any, participationObj: any, gameIndex: number) => {
+                        const rawChallenge = challengeObj?.challenge || challengeObj;
+                        if (rawChallenge && participationObj) {
+                            useChallengeStore.getState().launchMarathonGame({
+                                challenge: rawChallenge,
+                                participation: participationObj,
+                                gameIndex,
+                            });
+                            actions.setSelectedChallengeId?.(rawChallenge.id);
+                        }
+                        dismissChallengeAnnouncement();
+                        actions.setChallengeOpen(true);
+                    }}
+                    onPlayChallenge={(challengeObj: any) => {
+                        const rawChallenge = challengeObj?.challenge || challengeObj;
+                        if (rawChallenge?.id) {
+                            actions.setSelectedChallengeId?.(rawChallenge.id);
+                        }
                         dismissChallengeAnnouncement();
                         actions.setChallengeOpen(true);
                     }}
@@ -182,6 +254,37 @@ export const ModalsManager = ({
                         if (isPollAnnouncementOpen) markPollSeenToday();
                         if (isChallengeAnnouncementOpen) dismissChallengeAnnouncement();
                     }}
+                />
+            )}
+            {activeEngagementNudge && (
+                <EngagementNudgeHost
+                    nudge={activeEngagementNudge}
+                    activeMarathon={nudgeMarathonItem}
+                    todayDate={gameContext.date}
+                    isJoiningMarathon={isJoiningMarathon}
+                    joinMarathonError={marathonJoinError}
+                    onJoinMarathon={joinMarathonNow}
+                    onAcceptRecommendation={(rec: RankedRecommendation) => {
+                        acceptEngagementNudge(rec);
+                        onLaunchRecommendation?.(rec, 'active_popup');
+                    }}
+                    onLaunchMarathonGame={(challengeObj: any, participationObj: any, gameIndex: number) => {
+                        const rawChallenge = challengeObj?.challenge || challengeObj;
+                        if (rawChallenge && participationObj) {
+                            useChallengeStore.getState().launchMarathonGame({
+                                challenge: rawChallenge,
+                                participation: participationObj,
+                                gameIndex,
+                            });
+                            actions.setSelectedChallengeId?.(rawChallenge.id);
+                        }
+                        actions.setChallengeOpen(true);
+                    }}
+                    onOpenMarathonLobby={(challengeId: string) => {
+                        actions.setSelectedChallengeId?.(challengeId);
+                        actions.setChallengeOpen(true);
+                    }}
+                    onDismiss={dismissEngagementNudge}
                 />
             )}
             {gameContext.user && modals.isSettingsOpen && (

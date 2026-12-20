@@ -594,10 +594,8 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
       cellSizePx = Math.floor(Math.max(28, Math.min(cellWidthLimit, cellHeightLimit, maxTileBound)));
     }
 
-    if (isDesktop && isChallenge) {
-      const resizeScale =
-        maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD ? 0.35 : LAYOUT.GRID_RESIZE_SCALE;
-      cellSizePx = Math.floor(cellSizePx * resizeScale);
+    if (isDesktop && isChallenge && maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD) {
+      cellSizePx = Math.floor(cellSizePx * 0.35);
     }
   } else {
     cellSizePx = isDesktopShell ? 60 : isDesktop ? 56 : 50;
@@ -838,7 +836,7 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
 
   const effectiveHintLocked = isHintLocked ?? attemptsCount < 2;
   const hasTypedChars = currentGuess.replace(/\0/g, '').length > 0;
-  const canShowHelp = Boolean(onToggleRules) || wordLength > 5;
+  const canShowHelp = Boolean(onToggleRules) || wordLength > 5 || isChallenge;
 
   return (
     <div className="relative mx-auto w-fit select-none shrink-0 flex flex-col items-center">

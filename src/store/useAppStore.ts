@@ -101,6 +101,8 @@ interface AppState {
    isPWAInstalled: boolean;
     wordupMode: "live" | "async" | null;
     pendingAsyncMatchId: string | null;
+    pendingWordUpCategory: string | null;
+    pendingArchiveDate: string | null;
     hasHydrated: boolean;
 
    // Actions
@@ -150,6 +152,8 @@ interface AppState {
    setIsPWAInstalled: (val: boolean) => void;
     setWordupMode: (mode: "live" | "async" | null) => void;
     setPendingAsyncMatchId: (id: string | null) => void;
+    setPendingWordUpCategory: (cat: string | null) => void;
+    setPendingArchiveDate: (date: string | null) => void;
     setHeaderMenuOpen: (val: boolean) => void;
     setSidebarOpen: (val: boolean) => void;
     setPreviousWordsOpen: (val: boolean) => void;
@@ -203,6 +207,8 @@ interface AppState {
          isPWAInstalled: false,
          wordupMode: (safeLocalStorage.getItem("wordup_mode") as "live" | "async" | null) || null,
          pendingAsyncMatchId: null,
+         pendingWordUpCategory: null,
+         pendingArchiveDate: null,
          hasHydrated: false,
          isHeaderMenuOpen: false,
          isSidebarOpen: false,
@@ -333,6 +339,8 @@ interface AppState {
             set({ wordupMode });
          },
          setPendingAsyncMatchId: (pendingAsyncMatchId) => set({ pendingAsyncMatchId }),
+         setPendingWordUpCategory: (pendingWordUpCategory) => set({ pendingWordUpCategory }),
+         setPendingArchiveDate: (pendingArchiveDate) => set({ pendingArchiveDate }),
 
       }),
       {

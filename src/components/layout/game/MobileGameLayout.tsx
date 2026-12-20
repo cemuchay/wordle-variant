@@ -6,6 +6,8 @@ import { PostGameHub } from '../../postgame/PostGameHub';
 import { ShareCard } from '../../postgame/ShareCard';
 import { useShareResult } from '../../../hooks/useShareResult';
 import type { GuessResult, LetterStatus } from '../../../types/game';
+import type { DailyMarathonSummary } from './DesktopSidePanel';
+import type { LiveEngagementContext, RankedRecommendation } from '../../../lib/engagement/types';
 
 interface MobileGameLayoutProps {
   wordLength: number;
@@ -52,11 +54,15 @@ interface MobileGameLayoutProps {
   onNavigate?: (item: 'play' | 'chat' | 'leaderboard' | 'challenges' | 'wordup') => void;
   onOpenFreePlay?: (mode: 'guest' | 'archive') => void;
   onClose?: () => void;
-  activeDailyMarathons?: any[];
+  activeDailyMarathons?: DailyMarathonSummary[];
   isMarathonLoading?: boolean;
   isMarathonError?: boolean;
   setSelectedChallengeId?: (id: string | null) => void;
   setIsChallengeOpen?: (open: boolean) => void;
+  liveEngagementContext?: LiveEngagementContext | null;
+  onLaunchRecommendation?: (rec: RankedRecommendation) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onLaunchMarathonGame?: (challenge: any, participation: any, gameIndex: number) => void;
   containerRef: React.RefObject<HTMLDivElement | null>;
   keyboardRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -110,6 +116,9 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
   isMarathonError,
   setSelectedChallengeId,
   setIsChallengeOpen,
+  liveEngagementContext,
+  onLaunchRecommendation,
+  onLaunchMarathonGame,
   containerRef,
   keyboardRef,
 }) => {
@@ -136,7 +145,7 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
       {!isFinished && (
         <>
           <div
-            ref={containerRef as any}
+            ref={containerRef}
             className="flex-1 flex flex-col items-center justify-center min-h-0 w-full relative overflow-y-auto scrollbar-hide"
           >
             <div className="relative grid-wrapper-parent shrink-0 py-1">
@@ -176,7 +185,7 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
             </div>
           </div>
 
-          <div ref={keyboardRef as any} className="w-full max-w-[500px] mx-auto pb-0.5 shrink-0 px-1">
+          <div ref={keyboardRef} className="w-full max-w-[500px] mx-auto pb-0.5 shrink-0 px-1">
             <Keyboard
               onChar={onChar}
               onDelete={onDelete}
@@ -192,7 +201,7 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
       {/* 2. Post-Game Completed Mode (Scrollable Stream with Generous Overflow) */}
       {isFinished && (
         <div
-          ref={containerRef as any}
+          ref={containerRef}
           className="flex-1 min-h-0 w-full overflow-y-auto scrollbar-thin flex flex-col items-center justify-start gap-3 px-1 pt-1 pb-4"
         >
           {/* Collapsible Victory Board Card (Collapsed by default on mobile post-game) */}
@@ -311,6 +320,9 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
               gameplayType={gameplayType}
               onClose={onClose}
               hideShareCard={true}
+              liveEngagementContext={liveEngagementContext}
+              onLaunchRecommendation={onLaunchRecommendation}
+              onLaunchMarathonGame={onLaunchMarathonGame}
             />
           </div>
         </div>

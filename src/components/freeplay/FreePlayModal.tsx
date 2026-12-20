@@ -29,6 +29,7 @@ interface FreePlayModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialMode?: 'guest' | 'archive';
+  initialDate?: string | null;
 }
 
 /**
@@ -76,6 +77,7 @@ export const FreePlayModal = ({
   isOpen,
   onClose,
   initialMode = 'archive',
+  initialDate = null,
 }: FreePlayModalProps) => {
   const { triggerToast } = useApp();
   const { user } = useAuth();
@@ -114,13 +116,17 @@ export const FreePlayModal = ({
       const setCompleted = new Set(dates);
       setCompletedDates(setCompleted);
       if (initialMode === 'archive') {
-        const initialDate = getInitialArchiveDate(setCompleted);
-        setSelectedDate(initialDate);
+        if (initialDate) {
+          setSelectedDate(initialDate);
+        } else {
+          const pickedDate = getInitialArchiveDate(setCompleted);
+          setSelectedDate(pickedDate);
+        }
       }
     } catch (err) {
       console.error('[FreePlayModal] Error loading completed dates:', err);
     }
-  }, [initialMode]);
+  }, [initialMode, initialDate]);
 
   useEffect(() => {
     if (isOpen) {
@@ -368,7 +374,16 @@ export const FreePlayModal = ({
 
     const newRawGuesses = newGuesses.map((row) => row.map((cell) => cell.letter).join(''));
 
+    if (newGuesses.length === 1) {
+      void import('../../lib/telemetry').then(({ trackGameStarted }) => {
+        trackGameStarted(mode === 'archive' ? 'archive' : 'practice');
+      }).catch(() => {});
+    }
+
     if (over) {
+      void import('../../lib/telemetry').then(({ trackGameCompleted }) => {
+        trackGameCompleted(mode === 'archive' ? 'archive' : 'practice', { won });
+      }).catch(() => {});
       setIsGameOver(true);
       setIsWon(won);
       const calcScore = won ? Math.max(100, 1000 - (newGuesses.length - 1) * 150) : 0;

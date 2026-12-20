@@ -22,7 +22,13 @@ const MoreGamesList = ({
         <div className="space-y-4">
             {/* UpScramble game card */}
             <button
-                onClick={() => setMoreGameMode("upscramble")}
+                onClick={() => {
+                    void import("../lib/telemetry").then(({ trackGameStarted, trackGameCompleted }) => {
+                        trackGameStarted("upscramble");
+                        trackGameCompleted("upscramble");
+                    }).catch(() => {});
+                    setMoreGameMode("upscramble");
+                }}
                 className="w-full flex items-center gap-4 p-4 bg-linear-to-br from-pink-500/15 via-amber-500/10 to-cyan-500/15 hover:from-pink-500/25 hover:to-cyan-500/25 border border-pink-500/30 rounded-2xl cursor-pointer text-left transition-all active:scale-98 group relative shadow-[0_0_20px_rgba(236,72,153,0.15)]"
             >
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-pink-500 via-amber-400 to-cyan-400 border border-pink-400/40 flex items-center justify-center shrink-0 text-2xl group-hover:scale-105 transition-transform shadow-md text-slate-950 font-black">

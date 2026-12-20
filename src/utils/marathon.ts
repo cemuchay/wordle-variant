@@ -1,6 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { deobfuscateWord } from '../lib/game-logic';
-import { BOT_MARATHON_WORD_LENGTHS, DEFAULT_WORD_LENGTH } from '../constants/game';
+import {
+    BOT_MARATHON_WORD_LENGTHS,
+    DEFAULT_WORD_LENGTH,
+    MAX_ATTEMPTS,
+    SHAPESHIFTER_MAX_ATTEMPTS,
+} from '../constants/game';
 import { safeLocalStorage } from './storage';
 
 export interface MarathonGame {
@@ -374,6 +379,171 @@ export function getUserMarathonDailyStatus(
         completedToday: isEntireMarathonDone ? Math.max(totalCompleted, dailyQuota) : totalCompleted,
         dailyQuota,
         isCompletedToday,
+    };
+}
+
+export interface MarathonGameWithMeta extends MarathonGame {
+    idx: number;
+    gameDay: number;
+    prog: any;
+    isCompleted: boolean;
+    isFailed: boolean;
+    isFinished: boolean;
+    isUnlocked: boolean;
+    lockReason: string;
+}
+
+export interface MarathonGamesState {
+    gamesWithMetadata: MarathonGameWithMeta[];
+    numDays: number;
+    currentDay: number;
+    baseSequenceLength: number;
+    globalNextUp: MarathonGameWithMeta | null;
+    playableDaysSet: Set<number>;
+    hasUnlockedUnplayed: boolean;
+    activeDay: number;
+    activeDayGames: MarathonGameWithMeta[];
+}
+
+/**
+ * Shared pure computation for Marathon day calculation, unlock rules, and next playable game.
+ * Used identically by both MarathonGameplay and the interactive Marathon prompt widget.
+ */
+export function computeMarathonGamesState(
+    challenge: any,
+    marathonProgress: any[] | null | undefined,
+    appDate?: string | null,
+    overrideGames?: MarathonGame[] | null
+): MarathonGamesState {
+    const empty: MarathonGamesState = {
+        gamesWithMetadata: [],
+        numDays: 1,
+        currentDay: 1,
+        baseSequenceLength: 1,
+        globalNextUp: null,
+        playableDaysSet: new Set<number>(),
+        hasUnlockedUnplayed: false,
+        activeDay: 1,
+        activeDayGames: [],
+    };
+    if (!challenge) return empty;
+
+    const games = overrideGames ?? parseMarathonGames(challenge.target_word, challenge.salt);
+    if (games.length === 0) return empty;
+
+    const numDays = challenge.is_bot_marathon
+        ? getBotMarathonNumDays(challenge.created_at, challenge.expires_at)
+        : 1;
+
+    let currentDay = 1;
+    if (challenge.is_bot_marathon && challenge.created_at) {
+        try {
+            const effectiveAppDate =
+                appDate ||
+                new Intl.DateTimeFormat('en-CA', {
+                    timeZone: 'Africa/Lagos',
+                    year: 'numeric',
+                    month: '2-digit',
+                    day: '2-digit',
+                }).format(new Date());
+
+            const createdLagos = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Africa/Lagos',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).format(new Date(challenge.created_at));
+
+            const createdDate = new Date(`${createdLagos}T00:00:00`);
+            const currentDate = new Date(`${effectiveAppDate}T00:00:00`);
+            const diffMs = currentDate.getTime() - createdDate.getTime();
+            currentDay = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1);
+        } catch {
+            const created = new Date(challenge.created_at).getTime();
+            const elapsedHours = (Date.now() - created) / (1000 * 60 * 60);
+            currentDay = Math.max(1, Math.floor(elapsedHours / 24) + 1);
+        }
+    }
+
+    const baseSequenceLength = Math.max(1, Math.floor(games.length / numDays));
+    const progressArray = Array.isArray(marathonProgress) ? marathonProgress : [];
+    const effectiveMaxAttempts = challenge.is_shapeshifter
+        ? SHAPESHIFTER_MAX_ATTEMPTS
+        : MAX_ATTEMPTS;
+
+    const gamesWithMetadata: MarathonGameWithMeta[] = [];
+    for (let idx = 0; idx < games.length; idx++) {
+        const game = games[idx];
+        const prog = progressArray.find((p: any) => p?.game_index === idx);
+        const isCompleted = prog?.status === 'completed';
+        const isFailed =
+            prog?.status === 'timed_out' ||
+            (prog?.attempts >= effectiveMaxAttempts && !isCompleted);
+        const isFinished = isCompleted || isFailed;
+
+        const gameDay = challenge.is_bot_marathon
+            ? Math.min(numDays, Math.floor(idx / baseSequenceLength) + 1)
+            : 1;
+
+        let isUnlocked = true;
+        let lockReason = '';
+
+        if (challenge.is_bot_marathon && gameDay > currentDay) {
+            isUnlocked = false;
+            lockReason = `Locked until Day ${gameDay}`;
+        }
+
+        if (isUnlocked && challenge.marathon_force_order && idx > 0) {
+            const prev = gamesWithMetadata[idx - 1];
+            if (!prev || !prev.isFinished) {
+                isUnlocked = false;
+                lockReason = 'Locked (Play games in order)';
+            }
+        }
+
+        gamesWithMetadata.push({
+            ...game,
+            idx,
+            gameDay,
+            prog,
+            isCompleted,
+            isFailed,
+            isFinished,
+            isUnlocked,
+            lockReason,
+        });
+    }
+
+    const globalNextUp =
+        gamesWithMetadata.find((g) => g.isUnlocked && !g.isFinished) ?? null;
+
+    const playableDaysSet = new Set<number>();
+    if (challenge.is_bot_marathon) {
+        for (const g of gamesWithMetadata) {
+            if (g.isUnlocked && !g.isFinished) {
+                playableDaysSet.add(g.gameDay);
+            }
+        }
+    }
+
+    const activeDay = globalNextUp
+        ? Math.min(globalNextUp.gameDay, numDays)
+        : Math.min(currentDay, numDays);
+
+    const activeDayGames = challenge.is_bot_marathon
+        ? gamesWithMetadata.filter((g) => g.gameDay === activeDay)
+        : gamesWithMetadata;
+
+    return {
+        gamesWithMetadata,
+        numDays,
+        currentDay,
+        baseSequenceLength,
+        globalNextUp,
+        playableDaysSet,
+        hasUnlockedUnplayed: Boolean(globalNextUp),
+        activeDay,
+        activeDayGames,
     };
 }
 

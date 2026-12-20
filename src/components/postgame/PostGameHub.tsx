@@ -1,13 +1,20 @@
-import React, { useState } from "react";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import { Bell, X } from "lucide-react";
 import type { GuessResult } from "../../types/game";
 import { useApp } from "../../context/AppContext";
 import { subscribeToPush } from "../../lib/pushService";
 import { safeLocalStorage } from "../../utils/storage";
+import { engagementEngine } from "../../lib/engagement/engine";
+import type {
+  LiveEngagementContext,
+  RankedRecommendation,
+} from "../../lib/engagement/types";
 import { WordTriviaCard } from "./WordTriviaCard";
 import { ShareCard } from "./ShareCard";
 import { NextActionCard } from "./NextActionCard";
+import { AdaptiveNextSection } from "./AdaptiveNextSection";
 import { StreakMilestoneCard } from "./StreakMilestoneCard";
 import { MiniLeaderboardSnapshot } from "./MiniLeaderboardSnapshot";
 
@@ -22,7 +29,7 @@ interface PostGameHubProps {
   hintRecord?: { index: number; letter: string; row?: number } | null;
   onNavigate: (item: "play" | "chat" | "leaderboard" | "challenges" | "wordup") => void;
   onOpenFreePlay?: (mode: "guest" | "archive") => void;
-  gameplayType?: 'regular' | 'challenge' | 'archive' | 'guest';
+  gameplayType?: "regular" | "challenge" | "archive" | "guest";
   onClose?: () => void;
   activeDailyMarathons?: any[];
   isMarathonLoading?: boolean;
@@ -30,6 +37,9 @@ interface PostGameHubProps {
   setSelectedChallengeId?: (id: string | null) => void;
   setIsChallengeOpen?: (open: boolean) => void;
   hideShareCard?: boolean;
+  liveEngagementContext?: LiveEngagementContext | null;
+  onLaunchRecommendation?: (rec: RankedRecommendation) => void;
+  onLaunchMarathonGame?: (challenge: any, participation: any, gameIndex: number) => void;
 }
 
 export const PostGameHub: React.FC<PostGameHubProps> = ({
@@ -43,7 +53,7 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
   hintRecord,
   onNavigate,
   onOpenFreePlay,
-  gameplayType = 'regular',
+  gameplayType = "regular",
   onClose,
   activeDailyMarathons = [],
   isMarathonLoading = false,
@@ -51,14 +61,31 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
   setSelectedChallengeId,
   setIsChallengeOpen,
   hideShareCard = false,
+  liveEngagementContext = null,
+  onLaunchRecommendation,
+  onLaunchMarathonGame,
 }) => {
   const { stats, profile, triggerToast } = useApp();
-  const isGuestMode = gameplayType === 'guest';
-  const effectiveWordLength = word ? word.length : (guesses[0]?.length || 5);
+  const isGuestMode = gameplayType === "guest";
+  const effectiveWordLength = word ? word.length : guesses[0]?.length || 5;
   const [pushDismissed, setPushDismissed] = useState(
     () => safeLocalStorage.getItem("postgame_push_prompt_dismissed") === "true",
   );
   const [pushEnabled, setPushEnabled] = useState(false);
+
+  const engineVersion = useSyncExternalStore(
+    engagementEngine.subscribe,
+    engagementEngine.getSnapshotVersion,
+  );
+  void engineVersion;
+  const archetype = engagementEngine.getArchetypeProfile();
+
+  // Measure post-game dwell vs fast exit so the engine learns Play & Go Sprinter patterns
+  useEffect(() => {
+    if (gameplayType === "regular") {
+      engagementEngine.markPostGameEntered();
+    }
+  }, [gameplayType]);
 
   const canOfferPostWinPush =
     !isGuestMode &&
@@ -93,41 +120,99 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
     if (onClose) {
       onClose();
     } else {
-      onNavigate('play');
+      onNavigate("play");
     }
   };
 
+  const handleOpenMarathonLobby = (challengeId: string) => {
+    if (setSelectedChallengeId && setIsChallengeOpen) {
+      setSelectedChallengeId(challengeId);
+      setIsChallengeOpen(true);
+    } else {
+      onNavigate("challenges");
+    }
+  };
+
+  // Competitive & streak-driven players see Leaderboard + Streak right after Continuation;
+  // Strategists, Sprinters & Explorers see compact Word Trivia right after Continuation.
+  const prioritizeCompetitionRow =
+    archetype.primary === "duelist" ||
+    archetype.primary === "grinder" ||
+    archetype.primary === "socializer";
+
+  const triviaAndShareRow = (
+    <div
+      className={`grid gap-3 items-stretch ${
+        isGuestMode || hideShareCard
+          ? "grid-cols-1 max-w-xl mx-auto w-full"
+          : "grid-cols-1 md:grid-cols-2"
+      }`}
+    >
+      {!hideShareCard && (
+        <ShareCard
+          date={date}
+          guesses={guesses}
+          maxAttempts={maxAttempts}
+          won={isWon}
+          usedHint={usedHint}
+          gameMessage={gameMessage}
+          wordLength={effectiveWordLength}
+          hintRecord={hintRecord}
+          isAuthenticated={isGuestMode ? false : !!profile}
+          showGrid={false}
+        />
+      )}
+
+      {!isGuestMode && (
+        <WordTriviaCard
+          word={word}
+          isWon={isWon}
+          attemptsCount={guesses.length}
+          maxAttempts={maxAttempts}
+          date={date}
+        />
+      )}
+    </div>
+  );
+
+  const statsAndLeaderboardRow = !isGuestMode ? (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+      <StreakMilestoneCard stats={stats} guesses={guesses} isWon={isWon} />
+      <MiniLeaderboardSnapshot onOpenLeaderboard={() => onNavigate("leaderboard")} />
+    </div>
+  ) : null;
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 15 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: "easeOut" }}
-      className="w-full mx-auto flex flex-col space-y-3 pb-0 md:pb-2 pt-1 px-1 text-white"
+      transition={{ duration: 0.3, ease: "easeOut" }}
+      className="w-full mx-auto flex flex-col space-y-3 pb-10 md:pb-2 pt-1 px-1 text-white"
     >
-      {/* Row 1: Share Victory Card & Word Trivia Side by Side on Desktop */}
-      <div className={`grid gap-3 items-stretch ${isGuestMode || hideShareCard ? 'grid-cols-1 max-w-xl mx-auto w-full' : 'grid-cols-1 md:grid-cols-2'}`}>
-        {!hideShareCard && (
-          <ShareCard
-            date={date}
-            guesses={guesses}
-            maxAttempts={maxAttempts}
-            won={isWon}
-            usedHint={usedHint}
-            gameMessage={gameMessage}
-            wordLength={effectiveWordLength}
-            hintRecord={hintRecord}
-            isAuthenticated={isGuestMode ? false : !!profile}
-            showGrid={false}
+      {/* Adaptive Continuation Hub (Top Priority on both Mobile & Desktop) */}
+      <div>
+        {liveEngagementContext && onLaunchRecommendation ? (
+          <AdaptiveNextSection
+            liveContext={liveEngagementContext}
+            isGuestGame={isGuestMode}
+            onLaunchRecommendation={onLaunchRecommendation}
+            onLaunchMarathonGame={onLaunchMarathonGame}
+            onOpenMarathonLobby={handleOpenMarathonLobby}
+            onReturnHome={handleReturnHome}
           />
-        )}
-
-        {!isGuestMode && (
-          <WordTriviaCard
-            word={word}
-            isWon={isWon}
-            attemptsCount={guesses.length}
-            maxAttempts={maxAttempts}
-            date={date}
+        ) : (
+          <NextActionCard
+            onOpenArchive={() => onOpenFreePlay?.("archive")}
+            onOpenGuestGame={() => onOpenFreePlay?.("guest")}
+            onNavigateWordUp={() => onNavigate("wordup")}
+            onNavigateChallenges={() => onNavigate("challenges")}
+            isGuestGame={isGuestMode}
+            onReturnHome={handleReturnHome}
+            activeDailyMarathons={activeDailyMarathons}
+            isMarathonLoading={isMarathonLoading}
+            isMarathonError={isMarathonError}
+            setSelectedChallengeId={setSelectedChallengeId}
+            setIsChallengeOpen={setIsChallengeOpen}
           />
         )}
       </div>
@@ -163,36 +248,17 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
         </div>
       )}
 
-      {/* Row 2: Secondary Game Loops & Launchpads (First on mobile for prominence) */}
-      <div className="order-first md:order-none">
-        <NextActionCard
-          onOpenArchive={() => onOpenFreePlay?.("archive")}
-          onOpenGuestGame={() => onOpenFreePlay?.("guest")}
-          onNavigateWordUp={() => onNavigate("wordup")}
-          onNavigateChallenges={() => onNavigate("challenges")}
-          isGuestGame={isGuestMode}
-          onReturnHome={handleReturnHome}
-          activeDailyMarathons={activeDailyMarathons}
-          isMarathonLoading={isMarathonLoading}
-          isMarathonError={isMarathonError}
-          setSelectedChallengeId={setSelectedChallengeId}
-          setIsChallengeOpen={setIsChallengeOpen}
-        />
-      </div>
-
-      {/* Row 3: Streak Milestones & Leaderboard Snapshot (Hidden in guest mode) */}
-      {!isGuestMode && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
-          <StreakMilestoneCard
-            stats={stats}
-            guesses={guesses}
-            isWon={isWon}
-          />
-
-          <MiniLeaderboardSnapshot
-            onOpenLeaderboard={() => onNavigate("leaderboard")}
-          />
-        </div>
+      {/* Archetype-Ordered Secondary Modules */}
+      {prioritizeCompetitionRow ? (
+        <>
+          {statsAndLeaderboardRow}
+          {triviaAndShareRow}
+        </>
+      ) : (
+        <>
+          {triviaAndShareRow}
+          {statsAndLeaderboardRow}
+        </>
       )}
     </motion.div>
   );

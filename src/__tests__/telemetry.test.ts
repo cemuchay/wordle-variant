@@ -1,150 +1,97 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
-   getOrCreateClientHash,
-   initTelemetry,
-   trackSectionClick,
-   trackSectionTime,
-   flushTelemetry,
-   resetTelemetryState,
+  initTelemetry,
+  syncTelemetryUser,
+  trackDailyGameCompleted,
+  trackGameCompleted,
+  trackSectionClick,
+  trackSectionTime,
+  flushTelemetry,
+  resetTelemetryState,
 } from "../lib/telemetry";
 import { supabase } from "../lib/supabaseClient";
 
 vi.mock("../lib/supabaseClient", () => ({
-   supabase: {
-      rpc: vi.fn(async () => ({ data: null, error: null })),
-   },
+  supabase: {
+    functions: {
+      invoke: vi.fn(async () => ({
+        data: { priors: [], acceptedEventIds: [] },
+        error: null,
+      })),
+    },
+  },
 }));
 
-describe("Telemetry Client Manager", () => {
-   beforeEach(() => {
-      resetTelemetryState();
-      localStorage.clear();
-      vi.clearAllMocks();
-   });
+describe("Variant Pulse Telemetry & Engagement Engine Facade", () => {
+  beforeEach(() => {
+    resetTelemetryState();
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
 
-   it("generates and persists a unique client hash in localStorage", () => {
-      const hash1 = getOrCreateClientHash();
-      expect(hash1).toBeDefined();
-      expect(hash1.length).toBeGreaterThan(10);
+  it("retires legacy anonymous client_hash & telemetry keys on boot", async () => {
+    localStorage.setItem("variant_telemetry_client_hash", "legacy-anon-hash");
+    localStorage.setItem("variant_telemetry_v1", JSON.stringify({ appOpens: 1 }));
 
-      const hash2 = getOrCreateClientHash();
-      expect(hash2).toBe(hash1);
-   });
+    await initTelemetry();
 
-   it("initializes daily bucket and persists to localStorage", async () => {
-      await initTelemetry();
-      const raw = localStorage.getItem("variant_telemetry_v1");
-      expect(raw).not.toBeNull();
+    expect(localStorage.getItem("variant_telemetry_client_hash")).toBeNull();
+    expect(localStorage.getItem("variant_telemetry_v1")).toBeNull();
+    expect(localStorage.getItem("variant_pulse_daily_v1")).not.toBeNull();
+  });
 
-      const bucket = JSON.parse(raw!);
-      expect(bucket.appOpens).toBeGreaterThanOrEqual(1);
-      expect(bucket.clicksPerSection).toBeDefined();
-      expect(bucket.timeSpentPerSection).toBeDefined();
-   });
+  it("tracks section clicks and dwell time cleanly", async () => {
+    await initTelemetry();
+    trackSectionClick("wordgrid");
+    trackSectionClick("wordgrid");
+    trackSectionClick("leaderboard");
+    trackSectionTime("wordgrid", 45);
+    trackSectionTime("wordgrid", 15);
 
-   it("tracks section clicks and updates bounce flag", async () => {
-      await initTelemetry();
-      trackSectionClick("settings-modal");
-      trackSectionClick("settings-modal");
-      trackSectionClick("stats-modal");
+    const daily = JSON.parse(localStorage.getItem("variant_pulse_daily_v1")!);
+    expect(daily.slice.clicksPerSection["wordgrid"]).toBe(2);
+    expect(daily.slice.clicksPerSection["leaderboard"]).toBe(1);
+    expect(daily.slice.timeSpentPerSection["wordgrid"]).toBe(60);
+    expect(daily.slice.totalInteractions).toBe(3);
+  });
 
-      const raw = JSON.parse(localStorage.getItem("variant_telemetry_v1")!);
-      expect(raw.clicksPerSection["settings-modal"]).toBe(2);
-      expect(raw.clicksPerSection["stats-modal"]).toBe(1);
-      expect(raw.totalInteractions).toBe(3);
-      expect(raw.isBounce).toBe(false);
-   });
+  it("tracks cross-mode completions across all 8 game systems including WordGrid & Archive", async () => {
+    await initTelemetry();
+    trackDailyGameCompleted(true);
+    trackGameCompleted("wordup");
+    trackGameCompleted("wordgrid");
+    trackGameCompleted("challenge");
+    trackGameCompleted("marathon");
+    trackGameCompleted("archive");
+    trackGameCompleted("upscramble");
+    trackGameCompleted("wordgrid");
 
-   it("tracks duration spent per section", async () => {
-      await initTelemetry();
-      trackSectionTime("daily-puzzle", 45);
-      trackSectionTime("daily-puzzle", 15);
+    const daily = JSON.parse(localStorage.getItem("variant_pulse_daily_v1")!);
+    expect(daily.slice.dailyCompleted).toBe(true);
+    expect(daily.slice.gamesCompleted.main_daily).toBe(1);
+    expect(daily.slice.gamesCompleted.wordup).toBe(1);
+    expect(daily.slice.gamesCompleted.wordgrid).toBe(2);
+    expect(daily.slice.gamesCompleted.challenge).toBe(1);
+    expect(daily.slice.gamesCompleted.marathon).toBe(1);
+    expect(daily.slice.gamesCompleted.archive).toBe(1);
+    expect(daily.slice.gamesCompleted.upscramble).toBe(1);
+  });
 
-      const raw = JSON.parse(localStorage.getItem("variant_telemetry_v1")!);
-      expect(raw.timeSpentPerSection["daily-puzzle"]).toBe(60);
-   });
+  it("syncs encrypted profile deltas to engagement-sync Edge Function for signed-in users", async () => {
+    const invokeSpy = vi.spyOn(supabase.functions, "invoke");
+    await initTelemetry("user-uuid-123");
+    syncTelemetryUser("user-uuid-123");
+    trackGameCompleted("wordgrid", { won: true });
 
-   it("retries telemetry submission up to 3 times on failure and keeps localStorage until success", async () => {
-      const rpcMock = vi.spyOn(supabase, "rpc");
-      rpcMock.mockResolvedValue({ data: null, error: { message: "Network error" } as any });
-
-      const oldBucket = {
-         date: "2026-08-01",
-         appOpens: 2,
-         timeSpentSeconds: 120,
-         clicksPerSection: { "settings-modal": 3 },
-         timeSpentPerSection: { "settings-modal": 120 },
-         isBounce: false,
-         totalInteractions: 3,
-         lastActiveTimestamp: Date.now(),
-         currentActiveSection: null,
-         sectionStartTime: null,
-      };
-      localStorage.setItem("variant_telemetry_v1", JSON.stringify(oldBucket));
-
-      const result = await flushTelemetry();
-      expect(result).toBe(false);
-      expect(rpcMock).toHaveBeenCalledTimes(3);
-
-      // Local storage must NOT be cleared because submission failed!
-      const stillInStorage = localStorage.getItem("variant_telemetry_v1");
-      expect(stillInStorage).not.toBeNull();
-
-      // Now simulate success on the next attempt
-      rpcMock.mockResolvedValue({ data: null, error: null });
-      const successResult = await flushTelemetry();
-      expect(successResult).toBe(true);
-
-      // Upon verified success for old date, local storage is cleared
-      const clearedStorage = localStorage.getItem("variant_telemetry_v1");
-      expect(clearedStorage).toBeNull();
-   });
-
-   it("tracks daily completed status and lifecycle opens (active vs post-completion)", async () => {
-      await initTelemetry();
-      let raw = JSON.parse(localStorage.getItem("variant_telemetry_v1")!);
-      expect(raw.dailyCompleted).toBe(false);
-      expect(raw.opensBeforeCompletion).toBe(1);
-      expect(raw.opensAfterCompletion).toBe(0);
-
-      // Complete the daily game
-      const { trackDailyGameCompleted } = await import("../lib/telemetry");
-      trackDailyGameCompleted();
-
-      raw = JSON.parse(localStorage.getItem("variant_telemetry_v1")!);
-      expect(raw.dailyCompleted).toBe(true);
-      expect(raw.gamesCompleted.main_daily).toBe(1);
-
-      // Simulate a subsequent app open on the same day after completion
-      await initTelemetry();
-      raw = JSON.parse(localStorage.getItem("variant_telemetry_v1")!);
-      expect(raw.appOpens).toBe(2);
-      expect(raw.opensBeforeCompletion).toBe(1);
-      expect(raw.opensAfterCompletion).toBe(1);
-   });
-
-   it("tracks cross-mode game completions across WordUp, Challenge, and Marathon", async () => {
-      await initTelemetry();
-      const { trackGameCompleted } = await import("../lib/telemetry");
-      trackGameCompleted("wordup");
-      trackGameCompleted("challenge");
-      trackGameCompleted("marathon");
-      trackGameCompleted("wordup");
-
-      const raw = JSON.parse(localStorage.getItem("variant_telemetry_v1")!);
-      expect(raw.gamesCompleted.wordup).toBe(2);
-      expect(raw.gamesCompleted.challenge).toBe(1);
-      expect(raw.gamesCompleted.marathon).toBe(1);
-   });
-
-   it("identifies ghost users on empty short sessions and clears ghost flag on user interaction", async () => {
-      await initTelemetry();
-      const raw = JSON.parse(localStorage.getItem("variant_telemetry_v1")!);
-      expect(raw.isGhostSuspect).toBe(false);
-
-      // When genuine interaction happens, ghost suspect is definitely false
-      trackSectionClick("main-dashboard");
-      const updated = JSON.parse(localStorage.getItem("variant_telemetry_v1")!);
-      expect(updated.isGhostSuspect).toBe(false);
-   });
+    const ok = await flushTelemetry();
+    expect(ok).toBe(true);
+    expect(invokeSpy).toHaveBeenCalledWith(
+      "engagement-sync",
+      expect.objectContaining({
+        body: expect.objectContaining({
+          action: "sync",
+        }),
+      }),
+    );
+  });
 });

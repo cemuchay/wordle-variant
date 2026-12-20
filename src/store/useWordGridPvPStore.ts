@@ -765,6 +765,17 @@ export const useWordGridPvPStore = create<WordGridPvPState>((set, get) => {
          );
       }
 
+      // Record WordGrid PvP engagement (submitting an async turn counts as a meaningful play session)
+      void import("../lib/telemetry")
+         .then(({ trackGameStarted, trackGameCompleted }) => {
+            if ((updatedState.moves?.length || 0) <= 1) {
+               trackGameStarted("wordgrid");
+            }
+            // In async WordGrid PvP, each submitted human turn or completed board is a high-value retention completion
+            trackGameCompleted("wordgrid");
+         })
+         .catch(() => {});
+
       return true;
    },
 

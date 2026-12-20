@@ -9,6 +9,7 @@ import { safeLazy } from '../../../utils/safeLazy';
 import { safeLocalStorage } from '../../../utils/storage';
 import type { GuessResult, LetterStatus } from '../../../types/game';
 import type { DailyMarathonSummary } from './DesktopSidePanel';
+import type { LiveEngagementContext, RankedRecommendation } from '../../../lib/engagement/types';
 
 const DesktopSidePanel = safeLazy(() =>
   import('./DesktopSidePanel').then((m) => ({ default: m.DesktopSidePanel })),
@@ -136,6 +137,10 @@ interface DesktopGameLayoutProps {
   isMarathonError?: boolean;
   setSelectedChallengeId?: (id: string | null) => void;
   setIsChallengeOpen?: (open: boolean) => void;
+  liveEngagementContext?: LiveEngagementContext | null;
+  onLaunchRecommendation?: (rec: RankedRecommendation) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  onLaunchMarathonGame?: (challenge: any, participation: any, gameIndex: number) => void;
   containerRef: React.RefObject<HTMLDivElement | null>;
   keyboardRef: React.RefObject<HTMLDivElement | null>;
 }
@@ -198,6 +203,9 @@ export const DesktopGameLayout: React.FC<DesktopGameLayoutProps> = ({
   isMarathonError,
   setSelectedChallengeId,
   setIsChallengeOpen,
+  liveEngagementContext,
+  onLaunchRecommendation,
+  onLaunchMarathonGame,
   containerRef,
   keyboardRef,
 }) => {
@@ -481,6 +489,9 @@ export const DesktopGameLayout: React.FC<DesktopGameLayoutProps> = ({
                 gameplayType={gameplayType}
                 onClose={onClose}
                 hideShareCard={gameplayType !== 'guest'}
+                liveEngagementContext={liveEngagementContext}
+                onLaunchRecommendation={onLaunchRecommendation}
+                onLaunchMarathonGame={onLaunchMarathonGame}
               />
             </div>
           </div>

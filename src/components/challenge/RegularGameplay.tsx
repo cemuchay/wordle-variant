@@ -1,23 +1,92 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { AlertTriangle, RefreshCw, Eye, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Eye, Keyboard as KeyboardIcon, RefreshCw, X } from 'lucide-react';
 import { Suspense, memo, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { ANIMATION } from '../../constants/game';
 import { useApp } from '../../context/AppContext';
 import { useChallengeContext } from '../../context/ChallengeContext';
 import { useChallengeGameEngine } from '../../hooks/useChallengeGameEngine';
+import { useIsResponsive } from '../../hooks/useResponsive';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { useStuckDetector } from '../../hooks/useStuckDetector';
 import { loadWordLists } from '../../data/words';
 import { safeLazy } from '../../utils/safeLazy';
+import { safeLocalStorage } from '../../utils/storage';
 import { getHandicapStarter, parseMarathonGames } from '../../utils/marathon';
 import returnAnimationTime from '../../utils/returnAnimationTime';
 import { NewGrid } from '../NewGrid';
 import { Keyboard } from '../Keyboard';
+import { PopularStartersNudge } from '../game/PopularStartersNudge';
 import { NetworkLog } from './ChallengeUIElements';
+import type { LetterStatus } from '../../types/game';
 
 const WordLookupModal = safeLazy(() =>
     import('../tools/WordLookupModal').then((m) => ({ default: m.WordLookupModal })),
 );
+
+const CHALLENGE_KEYBOARD_COLLAPSED_KEY = 'variant_desktop_keyboard_collapsed';
+const ALPHABET_ROW_1 = 'ABCDEFGHIJKLM'.split('');
+const ALPHABET_ROW_2 = 'NOPQRSTUVWXYZ'.split('');
+
+const ChallengeCompactLetterStrip = memo(
+    ({
+        letterStatuses,
+        onChar,
+        onExpandKeyboard,
+    }: {
+        letterStatuses: Record<string, LetterStatus>;
+        onChar: (char: string) => void;
+        onExpandKeyboard: () => void;
+    }) => {
+        const getChipStyle = (status?: LetterStatus) => {
+            switch (status) {
+                case 'correct':
+                    return 'bg-correct border-correct text-white';
+                case 'present':
+                    return 'bg-present border-present text-white';
+                case 'absent':
+                    return 'bg-absent/75 border-white/[0.06] text-white/35';
+                default:
+                    return 'bg-white/[0.07] border-white/[0.1] text-white/85 hover:bg-white/[0.14]';
+            }
+        };
+
+        return (
+            <div className="w-full max-w-[460px] mx-auto px-3 py-2 rounded-2xl bg-white/[0.03] border border-white/[0.08] flex items-center gap-2.5">
+                <div className="flex-1 flex flex-col gap-1">
+                    {[ALPHABET_ROW_1, ALPHABET_ROW_2].map((row, rowIdx) => (
+                        <div key={rowIdx} className="grid grid-cols-[repeat(13,minmax(0,1fr))] gap-1">
+                            {row.map((letter) => (
+                                <button
+                                    key={letter}
+                                    type="button"
+                                    onClick={(e) => {
+                                        onChar(letter);
+                                        e.currentTarget.blur();
+                                    }}
+                                    className={`h-6 rounded-md border text-[10px] font-bold flex items-center justify-center transition-colors cursor-pointer ${getChipStyle(letterStatuses[letter])}`}
+                                >
+                                    {letter}
+                                </button>
+                            ))}
+                        </div>
+                    ))}
+                </div>
+
+                <button
+                    type="button"
+                    onClick={onExpandKeyboard}
+                    title="Show on-screen keyboard"
+                    aria-label="Show on-screen keyboard"
+                    className="h-12 px-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.09] text-white/70 hover:text-white flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer shrink-0"
+                >
+                    <KeyboardIcon size={14} />
+                    <span className="text-[9px] font-semibold tracking-tight">Keys</span>
+                </button>
+            </div>
+        );
+    },
+);
+ChallengeCompactLetterStrip.displayName = 'ChallengeCompactLetterStrip';
 
 interface RegularGameplayProps {
     challenge: any;
@@ -33,7 +102,8 @@ export const RegularGameplay = memo(function RegularGameplay({
     challenge, participation, triggerToast, submitChallengeResult, onFinish, gameIndex, onBack
 }: RegularGameplayProps) {
     const { setBackAction } = useChallengeContext();
-    const { isDynamicIslandVisible, isChallengeOpen, isChatOpen } = useApp();
+    const { isDynamicIslandVisible, isChallengeOpen, isChatOpen, date: appDate } = useApp();
+    const { isDesktop, isDesktopShell } = useIsResponsive();
 
     const { state, actions, isSaving, syncFailed, retryCount, wordLength, maxAttempts, networkLogs } = useChallengeGameEngine({
         challenge,
@@ -62,6 +132,36 @@ export const RegularGameplay = memo(function RegularGameplay({
     const [hideKeyboard, setHideKeyboard] = useState(wasGameOverOnMount.current);
     const [showSentenceModal, setShowSentenceModal] = useState(false);
     const [isWordLookupOpen, setIsWordLookupOpen] = useState(false);
+    const starterScopeKey = `${challenge.id}:${gameIndex ?? 'single'}:${wordLength}`;
+    const [dismissedStarterScope, setDismissedStarterScope] = useState<string | null>(null);
+    const isStartersDismissed = dismissedStarterScope === starterScopeKey;
+    const [isKeyboardCollapsed, setIsKeyboardCollapsed] = useState<boolean>(() => {
+        try {
+            return safeLocalStorage.getItem(CHALLENGE_KEYBOARD_COLLAPSED_KEY) === 'true';
+        } catch {
+            return false;
+        }
+    });
+
+    const handleToggleKeyboardCollapse = useCallback(() => {
+        setIsKeyboardCollapsed((prev) => {
+            const next = !prev;
+            try {
+                safeLocalStorage.setItem(CHALLENGE_KEYBOARD_COLLAPSED_KEY, String(next));
+            } catch {
+                // Ignore storage errors
+            }
+            return next;
+        });
+    }, []);
+
+    const handleDismissStarters = useCallback(() => {
+        setDismissedStarterScope(starterScopeKey);
+    }, [starterScopeKey]);
+
+    const handleToggleStarters = useCallback(() => {
+        setDismissedStarterScope((prev) => (prev === starterScopeKey ? null : starterScopeKey));
+    }, [starterScopeKey]);
 
     const canShowWordLookup = !challenge.disable_word_lookup;
     const { shouldGlowLookup, dismissGlow } = useStuckDetector({
@@ -132,20 +232,15 @@ export const RegularGameplay = memo(function RegularGameplay({
         }
 
         let availableHeight = containerRect.height - containerPadding - siblingHeights - containerGap - headerOverlap - 8;
-        let availableWidth = containerRect.width - (parseFloat(computedStyle.paddingLeft) || 0) - (parseFloat(computedStyle.paddingRight) || 0) - 16;
+        const availableWidth = containerRect.width - (parseFloat(computedStyle.paddingLeft) || 0) - (parseFloat(computedStyle.paddingRight) || 0) - 16;
 
         // Safeguard to prevent collapsing grids on iOS/iPhone WebKit sizing bugs
-        const minHeightFallback = window.innerHeight * 0.35;
+        const minHeightFallback = Math.min(containerRect.height || 240, window.innerHeight * 0.30);
         availableHeight = Math.max(minHeightFallback, availableHeight);
 
-        // Apply a universal 15% size reduction factor to prevent clipping/crowding
-        availableHeight = availableHeight * 0.85;
-        availableWidth = availableWidth * 0.85;
-
-
         setGridDimensions({
-            maxWidth: Math.max(150, availableWidth),
-            maxHeight: Math.max(150, availableHeight)
+            maxWidth: Math.max(160, availableWidth),
+            maxHeight: Math.max(160, availableHeight)
         });
 
         // setDebugInfo({
@@ -242,6 +337,18 @@ export const RegularGameplay = memo(function RegularGameplay({
 
     const starterWord = getHandicapStarter(challenge, gameIndex ?? 0, wordLength);
     const showStarter = starterWord && !challenge.handicap_enforced && guesses.length === 0 && !isGameOver;
+    const canUsePopularStarters =
+        !starterWord &&
+        !challenge.is_sentence &&
+        !challenge.disable_word_lookup &&
+        guesses.length === 0 &&
+        !isGameOver &&
+        wordLength >= 4 &&
+        wordLength <= 7;
+    const showPopularStarters =
+        canUsePopularStarters &&
+        currentGuess.replace(/\0/g, '').length === 0 &&
+        !isStartersDismissed;
     const isFinalGuess = stableGuessesCount === maxAttempts - 1;
     const isHintLockedInChallenge =
         !usedHint &&
@@ -271,7 +378,7 @@ export const RegularGameplay = memo(function RegularGameplay({
 
 
     return (
-        <div ref={containerRef} className="gameplay-container flex-1 flex flex-col p-2 sm:p-3 gap-2 sm:gap-3 relative overflow-hidden min-h-0">
+        <div className="gameplay-container flex-1 flex flex-col p-2 sm:p-3 gap-2 sm:gap-3 relative overflow-hidden min-h-0">
             <NetworkLog logs={networkLogs} />
 
             {/* Sync Status Overlay */}
@@ -298,7 +405,7 @@ export const RegularGameplay = memo(function RegularGameplay({
                 )}
             </div>
 
-            <div ref={containerRef} className="flex-1 flex flex-col items-center justify-center min-h-0 overflow-hidden gap-3">
+            <div ref={containerRef} className="flex-1 flex flex-col items-center min-h-0 w-full overflow-y-auto scrollbar-hide gap-3 px-2">
                 {/* Recommended Starter Pill (when applicable) */}
                 {showStarter && (
                     <div className="w-full max-w-md shrink-0 flex items-center justify-center px-2">
@@ -398,7 +505,7 @@ export const RegularGameplay = memo(function RegularGameplay({
                     );
                 })()}
 
-                <div className={`relative grid-wrapper-parent ${maxAttempts > 6 ? 'py-2 px-4 sm:py-4 sm:px-6' : ''}`}>
+                <div className={`relative grid-wrapper-parent shrink-0 my-auto ${maxAttempts > 6 ? 'py-2 px-4 sm:py-4 sm:px-6' : 'py-1'}`}>
                     <NewGrid
                         wordLength={wordLength}
                         maxAttempts={maxAttempts}
@@ -409,7 +516,7 @@ export const RegularGameplay = memo(function RegularGameplay({
                         hintRecord={hintRecord}
                         isChallengeMode={true}
                         isShake={isShake}
-                        compact={true}
+                        compact={!isDesktop}
                         gameplayType="challenge"
                         onSetCursor={actions.onSetCursor}
                         onSetEditIndex={actions.onSetEditIndex}
@@ -422,6 +529,20 @@ export const RegularGameplay = memo(function RegularGameplay({
                         onPrefetchWordLookup={handlePrefetchWordLookup}
                         canShowWordLookup={canShowWordLookup}
                         shouldGlowLookup={shouldGlowLookup}
+                        canShowStartersToggle={canUsePopularStarters}
+                        isStartersVisible={showPopularStarters}
+                        onToggleStarters={handleToggleStarters}
+                        emptyGridOverlay={
+                            canUsePopularStarters ? (
+                                <PopularStartersNudge
+                                    wordLength={wordLength}
+                                    date={appDate}
+                                    visible={showPopularStarters}
+                                    onSelectStarter={actions.onSetGuess}
+                                    onDismiss={handleDismissStarters}
+                                />
+                            ) : null
+                        }
                         maxGridWidth={gridDimensions.maxWidth}
                         maxGridHeight={gridDimensions.maxHeight}
                     />
@@ -443,14 +564,36 @@ export const RegularGameplay = memo(function RegularGameplay({
             )}
 
             {!hideKeyboard && (
-                <div ref={keyboardRef} className="w-full max-w-lg mx-auto pb-[calc(0.75rem+env(safe-area-inset-bottom,0))] shrink-0 px-2">
-                    <Keyboard
-                        onChar={actions.onChar}
-                        onDelete={actions.onDelete}
-                        onEnter={actions.onEnter}
-                        letterStatuses={keyboardStatuses}
-                        gameplayType="challenge"
-                    />
+                <div ref={keyboardRef} className="w-full max-w-[540px] mx-auto pb-[calc(0.5rem+env(safe-area-inset-bottom,0))] shrink-0 px-2 flex flex-col items-center gap-1">
+                    {isDesktopShell && isKeyboardCollapsed ? (
+                        <ChallengeCompactLetterStrip
+                            letterStatuses={keyboardStatuses}
+                            onChar={actions.onChar}
+                            onExpandKeyboard={handleToggleKeyboardCollapse}
+                        />
+                    ) : (
+                        <>
+                            <Keyboard
+                                onChar={actions.onChar}
+                                onDelete={actions.onDelete}
+                                onEnter={actions.onEnter}
+                                letterStatuses={keyboardStatuses}
+                                gameplayType="challenge"
+                                wordLength={wordLength}
+                            />
+                            {isDesktopShell && (
+                                <button
+                                    type="button"
+                                    onClick={handleToggleKeyboardCollapse}
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium text-white/30 hover:text-white/65 hover:bg-white/[0.05] transition-colors cursor-pointer"
+                                    aria-label="Collapse on-screen keyboard to compact letter bar"
+                                >
+                                    <span>Compact keys</span>
+                                    <ChevronDown size={11} />
+                                </button>
+                            )}
+                        </>
+                    )}
                 </div>
             )}
 

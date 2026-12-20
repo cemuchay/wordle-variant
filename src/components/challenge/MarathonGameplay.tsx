@@ -6,9 +6,15 @@ import { RegularGameplay } from './RegularGameplay';
 import { formatTime } from './lib';
 import { useChallengeContext } from '../../context/ChallengeContext';
 import { useApp } from '../../context/AppContext';
-import { MAX_ATTEMPTS, SHAPESHIFTER_MAX_ATTEMPTS, BOT_MARATHON_WORD_LENGTHS } from '../../constants/game';
+import { useChallengeStore } from '../../store/useChallengeStore';
+import { MAX_ATTEMPTS, BOT_MARATHON_WORD_LENGTHS } from '../../constants/game';
 import { DAILY_CONFIG } from '../../constants/marathon';
-import { parseMarathonGames, getMarathonTimer, getBotMarathonNumDays, type MarathonGame } from '../../utils/marathon';
+import {
+    parseMarathonGames,
+    getMarathonTimer,
+    computeMarathonGamesState,
+    type MarathonGame,
+} from '../../utils/marathon';
 import { supabase } from '../../lib/supabaseClient';
 import { deobfuscateWord } from '../../lib/game-logic';
 import { TOAST_DURATION } from '../../constants/ui';
@@ -123,7 +129,19 @@ export const MarathonGameplay = memo(function MarathonGameplay({
 }: MarathonGameplayProps) {
     const { participants, setPreviewParticipant, setPreviewMarathonGameIndex } = useChallengeContext();
     const { date: appDate } = useApp();
-    const [selectedGameIndex, setSelectedGameIndex] = useState<number | null>(null);
+    const pendingMarathonGameIndex = useChallengeStore((s) => s.pendingMarathonGameIndex);
+    const setPendingMarathonGameIndex = useChallengeStore((s) => s.setPendingMarathonGameIndex);
+    const [selectedGameIndex, setSelectedGameIndex] = useState<number | null>(
+        () => pendingMarathonGameIndex,
+    );
+
+    // Consume any pending direct-launch game index (e.g. from the interactive Marathon widget)
+    useEffect(() => {
+        if (pendingMarathonGameIndex !== null) {
+            setSelectedGameIndex(pendingMarathonGameIndex);
+            setPendingMarathonGameIndex(null);
+        }
+    }, [pendingMarathonGameIndex, setPendingMarathonGameIndex]);
 
     const onBack = useCallback(() => setSelectedGameIndex(null), []);
 
@@ -221,58 +239,24 @@ export const MarathonGameplay = memo(function MarathonGameplay({
         return map;
     }, [participants, participation.user_id, marathonGames]);
 
-    const numDays = useMemo(() => {
-        return getBotMarathonNumDays(challenge.created_at, challenge.expires_at);
-    }, [challenge.created_at, challenge.expires_at]);
+    const marathonState = useMemo(
+        () =>
+            computeMarathonGamesState(
+                challenge,
+                participation.marathon_progress,
+                appDate,
+                marathonGames,
+            ),
+        [challenge, participation.marathon_progress, appDate, marathonGames],
+    );
 
-    const currentDay = useMemo(() => {
-        if (!appDate) return 1;
-        try {
-            // Parse challenge creation date formatted to Africa/Lagos timezone (YYYY-MM-DD)
-            const createdLagos = new Intl.DateTimeFormat("en-CA", {
-                timeZone: "Africa/Lagos",
-                year: "numeric",
-                month: "2-digit",
-                day: "2-digit",
-            }).format(new Date(challenge.created_at));
-
-            const createdDate = new Date(createdLagos + "T00:00:00");
-            const currentDate = new Date(appDate + "T00:00:00");
-            const diffMs = currentDate.getTime() - createdDate.getTime();
-            return Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1);
-        } catch (e) {
-            console.error("Failed to compute calendar currentDay", e);
-            const created = new Date(challenge.created_at).getTime();
-            const elapsedHours = (Date.now() - created) / (1000 * 60 * 60);
-            return Math.floor(elapsedHours / 24) + 1;
-        }
-    }, [challenge.created_at, appDate]);
+    const { numDays, currentDay, gamesWithMetadata, globalNextUp, playableDaysSet } =
+        marathonState;
 
     // Active day tab state for daily bot challenges (Day 1, Day 2 etc., or 'all')
     const [activeDayTab, setActiveDayTab] = useState<'all' | number>(() => {
         if (challenge.is_bot_marathon) {
-            if (appDate) {
-                try {
-                    const createdLagos = new Intl.DateTimeFormat("en-CA", {
-                        timeZone: "Africa/Lagos",
-                        year: "numeric",
-                        month: "2-digit",
-                        day: "2-digit",
-                    }).format(new Date(challenge.created_at));
-
-                    const createdDate = new Date(createdLagos + "T00:00:00");
-                    const currentDate = new Date(appDate + "T00:00:00");
-                    const diffMs = currentDate.getTime() - createdDate.getTime();
-                    const day = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1);
-
-                    const totalDays = getBotMarathonNumDays(challenge.created_at, challenge.expires_at);
-
-                    return Math.min(day, totalDays);
-                } catch (e) {
-                    console.error("Failed to compute calendar currentDay inside initializer", e);
-                }
-            }
-            return 1;
+            return marathonState.activeDay;
         }
         return 'all';
     });
@@ -281,77 +265,6 @@ export const MarathonGameplay = memo(function MarathonGameplay({
 
     // Sub-filtering tabs state (All, Unplayed, Played)
     const [subFilter, setSubFilter] = useState<'all' | 'unplayed' | 'played'>('all');
-
-    const baseSequenceLength = useMemo(
-        () => Math.max(1, Math.floor(marathonGames.length / numDays)),
-        [marathonGames.length, numDays]
-    );
-
-    // Compute basic statuses sequentially to build an enhanced list of games
-    const gamesWithMetadata = useMemo(() => {
-        const results: any[] = [];
-        const progressArray = Array.isArray(participation.marathon_progress) ? participation.marathon_progress : [];
-        const effectiveMaxAttempts = challenge.is_shapeshifter ? SHAPESHIFTER_MAX_ATTEMPTS : MAX_ATTEMPTS;
-
-        for (let idx = 0; idx < marathonGames.length; idx++) {
-            const game = marathonGames[idx];
-            const prog = progressArray.find((p: any) => p.game_index === idx);
-            const isCompleted = prog?.status === 'completed';
-            const isFailed = prog?.status === 'timed_out' || (prog?.attempts >= effectiveMaxAttempts && !isCompleted);
-            const isFinished = isCompleted || isFailed;
-
-            const gameDay = challenge.is_bot_marathon
-                ? Math.min(numDays, Math.floor(idx / baseSequenceLength) + 1)
-                : 1;
-
-            let isUnlocked = true;
-            let lockReason = '';
-
-            if (challenge.is_bot_marathon && gameDay > currentDay) {
-                isUnlocked = false;
-                lockReason = `Locked until Day ${gameDay}`;
-            }
-
-            if (isUnlocked && challenge.marathon_force_order && idx > 0) {
-                const prev = results[idx - 1];
-                if (!prev || !prev.isFinished) {
-                    isUnlocked = false;
-                    lockReason = 'Locked (Play games in order)';
-                }
-            }
-
-            results.push({
-                ...game,
-                idx,
-                gameDay,
-                prog,
-                isCompleted,
-                isFailed,
-                isFinished,
-                isUnlocked,
-                lockReason
-            });
-        }
-        return results;
-    }, [marathonGames, participation.marathon_progress, challenge.is_bot_marathon, challenge.marathon_force_order, challenge.is_shapeshifter, baseSequenceLength, numDays, currentDay]);
-
-    // Global next up eligible unplayed game across all unlocked days
-    const globalNextUp = useMemo(
-        () => gamesWithMetadata.find(g => g.isUnlocked && !g.isFinished) ?? null,
-        [gamesWithMetadata]
-    );
-
-    // Days that currently have at least one unlocked, unfinished game
-    const playableDaysSet = useMemo(() => {
-        const set = new Set<number>();
-        if (!challenge.is_bot_marathon) return set;
-        for (const g of gamesWithMetadata) {
-            if (g.isUnlocked && !g.isFinished) {
-                set.add(g.gameDay);
-            }
-        }
-        return set;
-    }, [challenge.is_bot_marathon, gamesWithMetadata]);
 
     const hasInitializedTabRef = useRef(false);
     const prevChallengeIdRef = useRef(challenge.id);
@@ -675,11 +588,11 @@ export const MarathonGameplay = memo(function MarathonGameplay({
                 )}
 
                 {/* 2. Unplayed Queue / Other games */}
-                <div className="grid grid-cols-1 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {remainingUnplayed.length > 0 && (
                         <>
                             {subFilter === 'all' && activeFeaturedGame && (
-                                <div className="flex items-center gap-4 my-1.5">
+                                <div className="sm:col-span-2 flex items-center gap-4 my-1.5">
                                     <span className="text-[9px] font-black uppercase tracking-wider text-gray-500 whitespace-nowrap pl-1">
                                         Locked & Remaining Games
                                     </span>
@@ -708,7 +621,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
                     {playedGames.length > 0 && (
                         <>
                             {(subFilter === 'all' || remainingUnplayed.length > 0 || activeFeaturedGame) && (
-                                <div className="flex items-center gap-4 mt-3 mb-1.5">
+                                <div className="sm:col-span-2 flex items-center gap-4 mt-3 mb-1.5">
                                     <span className="text-[9px] font-black uppercase tracking-wider text-gray-500 whitespace-nowrap pl-1">
                                         Completed & Timed Out
                                     </span>
@@ -735,7 +648,7 @@ export const MarathonGameplay = memo(function MarathonGameplay({
 
                     {/* Empty State */}
                     {filteredGames.length === 0 && (
-                        <div className="py-12 text-center text-white/40 text-xs font-black uppercase tracking-wider">
+                        <div className="sm:col-span-2 py-12 text-center text-white/40 text-xs font-black uppercase tracking-wider">
                             {isCrossDayFeatured
                                 ? `All games in Day ${activeDayTab} are finished.`
                                 : 'No games match this filter.'}

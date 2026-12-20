@@ -44,7 +44,7 @@ import { fetchTopicPreviewMedia } from '../../wordup/shared/topicPreviewMedia';
 import GameStats from './GameStats';
 import { BarChart2, Activity } from 'lucide-react';
 import { useTopics, useSaveTopicMutation, useToggleTopicActiveMutation, useToggleTopicSuspendedMutation, type WordUpTopic } from '../../hooks/queries/useTopics';
-import AnonymizedTelemetrySection from './AnonymizedTelemetrySection';
+import EngagementIntelligenceSection from './EngagementIntelligenceSection';
 
 
 
@@ -1632,7 +1632,7 @@ export const AdminPage: React.FC = () => {
     // Dynamic tabs ordered by click frequency
     const orderedTabs = useMemo(() => {
         const tabDefs: { id: AdminTabId; label: string; icon: React.ReactNode; colorClass: string }[] = [
-            { id: 'telemetry', label: 'Telemetry', icon: <Activity size={14} />, colorClass: 'bg-correct text-black shadow-lg shadow-correct/25' },
+            { id: 'telemetry', label: 'Engagement Pulse', icon: <Activity size={14} />, colorClass: 'bg-correct text-black shadow-lg shadow-correct/25' },
             { id: 'stats', label: 'Game Stats', icon: <BarChart2 size={14} />, colorClass: 'bg-correct text-black shadow-lg shadow-correct/25' },
             { id: 'words', label: 'Word Vetting', icon: <FileCode size={14} />, colorClass: 'bg-white text-black shadow-lg shadow-white/5' },
             { id: 'wordup', label: 'WordUp Curator', icon: <Image size={14} />, colorClass: 'bg-correct text-black shadow-lg shadow-correct/25' },
@@ -2923,7 +2923,7 @@ SELECT create_admin_user(
                 ) : activeTab === 'dynamic_topics' ? (
                     <WordUpTopicsManager triggerToast={triggerToast} />
                 ) : activeTab === 'telemetry' ? (
-                    <AnonymizedTelemetrySection triggerToast={triggerToast} />
+                    <EngagementIntelligenceSection triggerToast={triggerToast} />
                 ) : activeTab === 'broadcast' ? (
 
                     <AdminCustomNotificationBroadcaster triggerToast={triggerToast} />

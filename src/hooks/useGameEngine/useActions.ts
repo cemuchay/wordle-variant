@@ -238,9 +238,9 @@ export const useActions = ({
             );
 
             try {
-               // Record game completion in daily telemetry
+               // Record game completion in engagement engine
                import("../../lib/telemetry").then(({ trackGameCompleted }) => {
-                  trackGameCompleted("main_daily");
+                  trackGameCompleted("main_daily", { won });
                });
             } catch (e) {
                console.warn("Telemetry game completion tracking skipped:", e);
@@ -261,6 +261,9 @@ export const useActions = ({
             // Record real-time guess or game_started activity
             const guessIdx = newGuesses.length - 1;
             if (guessIdx === 0) {
+               import("../../lib/telemetry").then(({ trackGameStarted }) => {
+                  trackGameStarted("main_daily");
+               }).catch(() => {});
                recordSocialActivity({
                   userId: user.id,
                   gameDate: date,

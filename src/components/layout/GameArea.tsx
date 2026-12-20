@@ -11,6 +11,7 @@ import { PopularStartersNudge } from '../game/PopularStartersNudge';
 import { MobileGameLayout } from './game/MobileGameLayout';
 import { DesktopGameLayout } from './game/DesktopGameLayout';
 import type { DailyMarathonSummary } from './game/DesktopSidePanel';
+import type { LiveEngagementContext, RankedRecommendation } from '../../lib/engagement/types';
 import returnAnimationTime from '../../utils/returnAnimationTime';
 
 const LocalWordLookupModal = safeLazy(() =>
@@ -54,6 +55,10 @@ interface GameAreaProps {
     isMarathonError?: boolean;
     setSelectedChallengeId?: (id: string | null) => void;
     setIsChallengeOpen?: (open: boolean) => void;
+    liveEngagementContext?: LiveEngagementContext | null;
+    onLaunchRecommendation?: (rec: RankedRecommendation) => void;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    onLaunchMarathonGame?: (challenge: any, participation: any, gameIndex: number) => void;
 }
 
 export const GameArea = ({
@@ -92,6 +97,9 @@ export const GameArea = ({
     isMarathonError = false,
     setSelectedChallengeId,
     setIsChallengeOpen,
+    liveEngagementContext,
+    onLaunchRecommendation,
+    onLaunchMarathonGame,
 }: GameAreaProps) => {
     const { preferences, date: contextDate } = useApp();
     const effectiveDate = explicitDate || contextDate || new Date().toISOString().split('T')[0];
@@ -380,6 +388,9 @@ export const GameArea = ({
         isMarathonError,
         setSelectedChallengeId,
         setIsChallengeOpen,
+        liveEngagementContext,
+        onLaunchRecommendation,
+        onLaunchMarathonGame,
         containerRef,
         keyboardRef,
     };

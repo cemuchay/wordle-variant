@@ -820,6 +820,18 @@ export const useWordGridBotStore = create<WordGridBotState>((set, get) => {
                }, 600);
             }
 
+            // Record WordGrid engagement (move played / match completed)
+            void import("../lib/telemetry")
+               .then(({ trackGameStarted, trackGameCompleted }) => {
+                  if ((updatedState.moves?.length || 0) <= 1) {
+                     trackGameStarted("wordgrid");
+                  }
+                  if (updatedState.status === "completed") {
+                     trackGameCompleted("wordgrid");
+                  }
+               })
+               .catch(() => {});
+
             return true;
          } catch (err: any) {
             console.error("[WordGridBot] submitMove error:", err);

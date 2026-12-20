@@ -55,6 +55,7 @@ interface ChallengeState {
     previewParticipant: ChallengeParticipant | null;
     previewMarathonLength: number | null;
     previewMarathonGameIndex: number | null;
+    pendingMarathonGameIndex: number | null;
     timeLeft: number | null;
     activeGameLength: number | null;
     backAction: (() => void) | null;
@@ -85,6 +86,12 @@ interface ChallengeState {
     setPreviewParticipant: (p: ChallengeParticipant | null) => void;
     setPreviewMarathonLength: (l: number | null) => void;
     setPreviewMarathonGameIndex: (idx: number | null) => void;
+    setPendingMarathonGameIndex: (idx: number | null) => void;
+    launchMarathonGame: (payload: {
+        challenge: Challenge;
+        participation: ChallengeParticipant;
+        gameIndex: number;
+    }) => void;
     setTimeLeft: (t: number | null) => void;
     setActiveGameLength: (l: number | null) => void;
     setBackAction: (fn: (() => void) | null) => void;
@@ -115,6 +122,7 @@ export const useChallengeStore = create<ChallengeState>((set) => ({
     previewParticipant: null,
     previewMarathonLength: null,
     previewMarathonGameIndex: null,
+    pendingMarathonGameIndex: null,
     timeLeft: null,
     activeGameLength: null,
     backAction: null,
@@ -139,6 +147,21 @@ export const useChallengeStore = create<ChallengeState>((set) => ({
     setPreviewParticipant: (previewParticipant) => set({ previewParticipant }),
     setPreviewMarathonLength: (previewMarathonLength) => set({ previewMarathonLength }),
     setPreviewMarathonGameIndex: (previewMarathonGameIndex) => set({ previewMarathonGameIndex }),
+    setPendingMarathonGameIndex: (pendingMarathonGameIndex) => set({ pendingMarathonGameIndex }),
+    launchMarathonGame: ({ challenge, participation, gameIndex }) => {
+        if (challenge?.id) {
+            saveLastVisitedChallengeId(challenge.id);
+        }
+        set({
+            selectedChallenge: challenge,
+            myParticipation: participation,
+            isPlaying: true,
+            pendingMarathonGameIndex: gameIndex,
+            lastVisitedChallengeId: challenge?.id ?? null,
+            previewParticipant: null,
+            previewMarathonGameIndex: null,
+        });
+    },
     setTimeLeft: (timeLeft) => set({ timeLeft }),
     setActiveGameLength: (activeGameLength) => set({ activeGameLength }),
     setBackAction: (fn) => set((state) => ({
@@ -174,6 +197,7 @@ export const useChallengeStore = create<ChallengeState>((set) => ({
         previewParticipant: null,
         previewMarathonLength: null,
         previewMarathonGameIndex: null,
+        pendingMarathonGameIndex: null,
         activeTab: 'my',
     }),
     setSearchQuery: (searchQuery) => set({ searchQuery }),

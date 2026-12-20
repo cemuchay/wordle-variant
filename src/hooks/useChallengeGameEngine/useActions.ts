@@ -226,10 +226,16 @@ export const useActions = ({
                timeTaken = effectiveMaxTime * 60 - state.timeLeft;
             }
 
+            if (newGuesses.length === 1) {
+               import("../../lib/telemetry").then(({ trackGameStarted }) => {
+                  trackGameStarted(isMarathon ? "marathon" : "challenge");
+               }).catch(() => {});
+            }
+
             if (won || lost) {
                try {
                   import("../../lib/telemetry").then(({ trackGameCompleted }) => {
-                     trackGameCompleted(isMarathon ? "marathon" : "challenge");
+                     trackGameCompleted(isMarathon ? "marathon" : "challenge", { won });
                   });
                } catch (e) {
                   console.warn("Telemetry challenge completion tracking skipped:", e);

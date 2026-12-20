@@ -556,6 +556,15 @@ export function recordTopicMatchAffinity(params: RecordTopicMatchAffinityParams)
          /* best-effort cloud sync; local cache already updated */
       });
    }
+
+   // Report WordUp completion into the platform-wide Variant Pulse engagement engine
+   void import("../../lib/engagement/engine")
+      .then(({ engagementEngine }) => {
+         engagementEngine.trackGameCompleted("wordup", { won: outcome === "win" });
+      })
+      .catch(() => {
+         /* non-fatal */
+      });
 }
 
 /**
@@ -602,6 +611,21 @@ export function recordNudgeFeedback(
          /* best-effort cloud sync */
       });
    }
+
+   // Synchronize WordUp lobby nudge outcomes with global engagement bandit & anti-fatigue state
+   void import("../../lib/engagement/engine")
+      .then(({ engagementEngine }) => {
+         if (action === "shown") {
+            engagementEngine.recordArmImpression("wordup_topic_blitz", "active_popup");
+         } else if (action === "accepted") {
+            engagementEngine.recordArmClick("wordup_topic_blitz", "wordup", "active_popup");
+         } else if (action === "dismissed") {
+            engagementEngine.recordArmDismiss("wordup_topic_blitz", "active_popup");
+         }
+      })
+      .catch(() => {
+         /* non-fatal */
+      });
 }
 
 /**
