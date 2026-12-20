@@ -518,10 +518,10 @@ export const StatsModal: React.FC<Props> = ({ isOpen, onClose, user, stats, isGa
 
   return (
     <div
-      className="flex flex-col h-full min-h-0 flex-1 w-full max-w-xl mx-auto bg-gray-900 overflow-hidden px-3 py-3 relative"
+      className="flex flex-col h-full min-h-0 flex-1 w-full max-w-xl lg:max-w-3xl mx-auto bg-gray-900 lg:rounded-3xl lg:border lg:border-white/[0.08] overflow-hidden px-3 py-3 lg:px-6 lg:py-5 relative"
       style={{ fontFamily: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif' }}
     >
-      <div className="w-full max-w-xl mx-auto flex flex-col h-full min-h-0 flex-1 relative overflow-hidden">
+      <div className="w-full max-w-xl lg:max-w-3xl mx-auto flex flex-col h-full min-h-0 flex-1 relative overflow-hidden">
         <div className="flex items-center justify-between mb-4 shrink-0 px-2 relative">
           <h2 className="text-xl uppercase tracking-tighter text-gray-100 flex-1 text-center font-black">Leaderboard</h2>
           {onClose && (

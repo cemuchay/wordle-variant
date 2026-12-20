@@ -30,6 +30,7 @@ export interface Challenge {
     handicap_enforced?: boolean;
     handicap_starter_is_random?: boolean;
     disable_hints?: boolean;
+    disable_word_lookup?: boolean;
     marathon_timers?: Record<number, number> | null;
     marathon_force_order?: boolean;
     is_shapeshifter?: boolean;

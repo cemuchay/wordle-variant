@@ -300,6 +300,19 @@ export const FreePlayModal = ({
     setCurrentGuess((prev) => prev.slice(0, -1));
   }, [isGameOver, isLoading]);
 
+  const handleClearRow = useCallback(() => {
+    if (isGameOver || isLoading) return;
+    setCurrentGuess('');
+  }, [isGameOver, isLoading]);
+
+  const handleSetGuess = useCallback(
+    (word: string) => {
+      if (isGameOver || isLoading) return;
+      setCurrentGuess(word.toUpperCase().slice(0, wordLength));
+    },
+    [isGameOver, isLoading, wordLength],
+  );
+
   // Key Handler: Submit guess
   const handleEnter = useCallback(async () => {
     if (isGameOver || isLoading) return;
@@ -590,6 +603,8 @@ export const FreePlayModal = ({
                 isShake={isShake}
                 onChar={handleChar}
                 onDelete={handleDelete}
+                onClearRow={handleClearRow}
+                onSetGuess={handleSetGuess}
                 onEnter={handleEnter}
                 gameplayType={mode}
                 targetWord={targetWord}

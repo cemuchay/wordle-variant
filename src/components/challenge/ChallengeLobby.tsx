@@ -74,6 +74,11 @@ const MODE_DEFINITIONS = {
     description: "Hints are completely disabled for this challenge. Pure skill only!",
     color: "bg-orange-500/20 text-orange-400 border-orange-500/30"
   },
+  DISABLE_WORD_LOOKUP: {
+    title: "No Word Lookup",
+    description: "The alphabetical word lookup tool is disabled for this challenge.",
+    color: "bg-rose-500/20 text-rose-400 border-rose-500/30"
+  },
   HANDICAP: {
     title: "Handicap Starter",
     description: "Players are given a specific starting word to use. This can be a strategic hint or a mandatory first guess.",
@@ -465,6 +470,13 @@ export const ChallengeLobby = memo(function ChallengeLobby() {
               <ClickableModeLabel type="DISABLE_HINTS">
                 <span className="hidden sm:inline">No Hints</span>
                 <span className="sm:hidden">🚫 Hints</span>
+              </ClickableModeLabel>
+            )}
+
+            {selectedChallenge.disable_word_lookup && (
+              <ClickableModeLabel type="DISABLE_WORD_LOOKUP">
+                <span className="hidden sm:inline">No Lookup</span>
+                <span className="sm:hidden">🚫 Lookup</span>
               </ClickableModeLabel>
             )}
           </div>

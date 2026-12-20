@@ -117,7 +117,7 @@ export const useWordleStats = (
             );
 
             // Calculate streaks using shared date-aware function
-            const { currentStreak, maxStreak } = calculateStreak(data);
+            const { currentStreak, maxStreak, isFrozen } = calculateStreak(data);
 
             // Build guess distribution
             data.forEach((score) => {
@@ -137,6 +137,7 @@ export const useWordleStats = (
             constructed.gamesWon = data.filter((s) => s.status === "won").length;
             constructed.currentStreak = currentStreak;
             constructed.maxStreak = maxStreak;
+            constructed.isFrozen = isFrozen;
 
             if (maxStreak >= 50 && userId) {
                checkAndGrantStreakMilestoneOnWin(userId, maxStreak);

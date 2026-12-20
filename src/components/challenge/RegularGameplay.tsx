@@ -1,17 +1,23 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { AlertTriangle, Lightbulb, RefreshCw, Eye, X } from 'lucide-react';
-import { memo, useEffect, useRef, useState, useCallback } from 'react';
+import { AlertTriangle, RefreshCw, Eye, X } from 'lucide-react';
+import { Suspense, memo, useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { ANIMATION } from '../../constants/game';
 import { useApp } from '../../context/AppContext';
 import { useChallengeContext } from '../../context/ChallengeContext';
 import { useChallengeGameEngine } from '../../hooks/useChallengeGameEngine';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { useStuckDetector } from '../../hooks/useStuckDetector';
+import { loadWordLists } from '../../data/words';
+import { safeLazy } from '../../utils/safeLazy';
 import { getHandicapStarter, parseMarathonGames } from '../../utils/marathon';
 import returnAnimationTime from '../../utils/returnAnimationTime';
 import { NewGrid } from '../NewGrid';
 import { Keyboard } from '../Keyboard';
 import { NetworkLog } from './ChallengeUIElements';
-import { useMemo } from 'react';
+
+const WordLookupModal = safeLazy(() =>
+    import('../tools/WordLookupModal').then((m) => ({ default: m.WordLookupModal })),
+);
 
 interface RegularGameplayProps {
     challenge: any;
@@ -55,6 +61,26 @@ export const RegularGameplay = memo(function RegularGameplay({
     const wasGameOverOnMount = useRef(isGameOver);
     const [hideKeyboard, setHideKeyboard] = useState(wasGameOverOnMount.current);
     const [showSentenceModal, setShowSentenceModal] = useState(false);
+    const [isWordLookupOpen, setIsWordLookupOpen] = useState(false);
+
+    const canShowWordLookup = !challenge.disable_word_lookup;
+    const { shouldGlowLookup, dismissGlow } = useStuckDetector({
+        guessesCount: guesses.length,
+        currentGuess,
+        isGameOver,
+        isShake,
+        enabled: canShowWordLookup,
+    });
+
+    const handleOpenWordLookup = useCallback(() => {
+        dismissGlow();
+        setIsWordLookupOpen(true);
+    }, [dismissGlow]);
+
+    const handlePrefetchWordLookup = useCallback(() => {
+        void import('../tools/WordLookupModal');
+        void loadWordLists(wordLength, true);
+    }, [wordLength]);
     // const [debugInfo, setDebugInfo] = useState({
     //     siblingHeights: 0,
     //     containerGap: 0,
@@ -198,8 +224,8 @@ export const RegularGameplay = memo(function RegularGameplay({
         }
     }, [isGameOver, wordLength]);
 
-    // Physical Keyboard Support (disabled when challenge view is hidden or chat is open)
-    useKeyboard(actions, isGameOver || !isChallengeOpen || isChatOpen);
+    // Physical Keyboard Support (disabled when challenge view is hidden or chat/lookup is open)
+    useKeyboard(actions, isGameOver || !isChallengeOpen || isChatOpen || isWordLookupOpen);
 
     useEffect(() => {
         // Ensure window has focus to capture keyboard events when game starts
@@ -216,7 +242,11 @@ export const RegularGameplay = memo(function RegularGameplay({
 
     const starterWord = getHandicapStarter(challenge, gameIndex ?? 0, wordLength);
     const showStarter = starterWord && !challenge.handicap_enforced && guesses.length === 0 && !isGameOver;
-    const showHint = stableGuessesCount >= ANIMATION.HINT_MIN_GUESSES && (!isGameOver || state.isRevealing) && !challenge.disable_hints;
+    const isFinalGuess = stableGuessesCount === maxAttempts - 1;
+    const isHintLockedInChallenge =
+        !usedHint &&
+        (stableGuessesCount < ANIMATION.HINT_MIN_GUESSES ||
+            (!isFinalGuess && stableIsHintDisabled));
 
     const sentenceGames = useMemo(() => {
         if (!challenge.is_sentence) return null;
@@ -269,58 +299,17 @@ export const RegularGameplay = memo(function RegularGameplay({
             </div>
 
             <div ref={containerRef} className="flex-1 flex flex-col items-center justify-center min-h-0 overflow-hidden gap-3">
-                {/* Hint / Clear Row / Recommended Starter — side by side above the grid */}
-                {(showHint || showStarter || (!isGameOver && !!actions.onClearRow)) && (
-                    <div className="w-full max-w-md shrink-0 flex items-center justify-center gap-3 px-2">
-                        {showHint && (
-                            <button
-                                onClick={actions.handleHint}
-                                disabled={usedHint || stableGuessesCount >= maxAttempts - 1 || stableIsHintDisabled}
-                                className={`p-2 transition-all rounded-xl relative ${usedHint ? 'text-yellow-500/30 cursor-not-allowed' : ((stableGuessesCount >= maxAttempts - 1 || stableIsHintDisabled) ? 'text-gray-600 cursor-not-allowed opacity-50' : 'text-yellow-500 bg-yellow-500/10 hover:bg-yellow-500/20 active:scale-95 animate-pulse')}`}
-                                title={usedHint ? "Hint Used" : (stableGuessesCount >= maxAttempts - 1 || stableIsHintDisabled) ? "Hint Unavailable" : "Get Hint"}
-                            >
-                                <Lightbulb size={18} fill={usedHint ? "none" : "currentColor"} />
-                                {(stableGuessesCount >= maxAttempts - 1 || stableIsHintDisabled) && !usedHint && (
-                                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                        <div className="w-[80%] h-[2px] bg-red-600/60 rotate-45" />
-                                    </div>
-                                )}
-                            </button>
-                        )}
-
-                        {!isGameOver && actions.onClearRow && (
-                            <button
-                                type="button"
-                                onClick={actions.onClearRow}
-                                disabled={currentGuess.trim().length === 0}
-                                className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all ${
-                                    currentGuess.trim().length > 0
-                                        ? 'bg-white/10 hover:bg-white/15 text-white/80 cursor-pointer active:scale-95'
-                                        : 'bg-white/5 text-white/25 cursor-not-allowed'
-                                }`}
-                                title="Clear current row"
-                            >
-                                <RefreshCw className="w-3.5 h-3.5" />
-                                clear row
-                            </button>
-                        )}
-
-                        {showStarter && (
-                            <button
-                                onClick={() => {
-                                    const starter = starterWord.toUpperCase();
-                                    // Clear current input first
-                                    for (let i = 0; i < currentGuess.length; i++) {
-                                        actions.onDelete();
-                                    }
-                                    // Type it letter by letter
-                                    starter.split('').forEach((char: string) => actions.onChar(char));
-                                }}
-                                className="bg-yellow-500/10 border border-yellow-500/30 hover:bg-yellow-500/20 text-yellow-500 text-[10px] font-black uppercase px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 animate-in fade-in duration-300 cursor-pointer"
-                            >
-                                💡 Recommended Starter: {starterWord.toUpperCase()}
-                            </button>
-                        )}
+                {/* Recommended Starter Pill (when applicable) */}
+                {showStarter && (
+                    <div className="w-full max-w-md shrink-0 flex items-center justify-center px-2">
+                        <button
+                            type="button"
+                            onClick={() => actions.onSetGuess(starterWord.toUpperCase())}
+                            className="bg-amber-500/12 border border-amber-400/30 hover:bg-amber-500/20 text-amber-300 text-[11px] font-semibold px-3 py-1.5 rounded-xl transition-all flex items-center gap-1.5 animate-in fade-in duration-200 cursor-pointer active:scale-95"
+                        >
+                            <span>Starter:</span>
+                            <span className="font-mono font-bold tracking-wider text-white">{starterWord.toUpperCase()}</span>
+                        </button>
                     </div>
                 )}
                 {sentenceGames && (() => {
@@ -424,11 +413,34 @@ export const RegularGameplay = memo(function RegularGameplay({
                         gameplayType="challenge"
                         onSetCursor={actions.onSetCursor}
                         onSetEditIndex={actions.onSetEditIndex}
+                        onClearRow={actions.onClearRow}
+                        onHint={actions.handleHint}
+                        usedHint={usedHint}
+                        canShowHint={!challenge.disable_hints}
+                        isHintLocked={isHintLockedInChallenge}
+                        onOpenWordLookup={handleOpenWordLookup}
+                        onPrefetchWordLookup={handlePrefetchWordLookup}
+                        canShowWordLookup={canShowWordLookup}
+                        shouldGlowLookup={shouldGlowLookup}
                         maxGridWidth={gridDimensions.maxWidth}
                         maxGridHeight={gridDimensions.maxHeight}
                     />
                 </div>
             </div>
+
+            {canShowWordLookup && isWordLookupOpen && (
+                <Suspense fallback={null}>
+                    <WordLookupModal
+                        isOpen={isWordLookupOpen}
+                        onClose={() => setIsWordLookupOpen(false)}
+                        wordLength={wordLength}
+                        guesses={guesses}
+                        hintRecord={hintRecord}
+                        onSelectWord={actions.onSetGuess}
+                        isChallenge={true}
+                    />
+                </Suspense>
+            )}
 
             {!hideKeyboard && (
                 <div ref={keyboardRef} className="w-full max-w-lg mx-auto pb-[calc(0.75rem+env(safe-area-inset-bottom,0))] shrink-0 px-2">

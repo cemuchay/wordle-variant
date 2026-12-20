@@ -62,7 +62,6 @@ const ExternalGameEmbed = safeLazy(() => import("./components/common/ExternalGam
 const AdminPage = safeLazy(() => import("./components/admin/AdminPage").then(m => ({ default: m.AdminPage })));
 const UnsubscribePage = safeLazy(() => import("./components/UnsubscribePage").then(m => ({ default: m.UnsubscribePage })));
 const WeeklyWrappedModal = safeLazy(() => import("./components/WeeklyWrappedModal").then(m => ({ default: m.WeeklyWrappedModal })));
-const WelcomeScreen = safeLazy(() => import("./components/WelcomeScreen").then(m => ({ default: m.WelcomeScreen })));
 const WordFinderPage = safeLazy(() => import("./components/dev/WordFinderPage").then(m => ({ default: m.WordFinderPage })));
 
 function MainApp() {
@@ -82,19 +81,23 @@ function MainApp() {
     }
   }, []);
 
-  const [guestOptedIn, setGuestOptedIn] = useState(() =>
-    safeLocalStorage.getItem('wordle_guest_opted_in') === 'true',
-  );
   const [guestBannerLastDismissed, setGuestBannerLastDismissed] = useState(() =>
     safeLocalStorage.getItem('wordle_guest_banner_last_dismissed') ?? '',
   );
+
+  // Land first-time guests straight on the playable daily board (no blocking WelcomeScreen gate)
+  useEffect(() => {
+    if (!isAuthLoading && !user && safeLocalStorage.getItem('wordle_guest_opted_in') !== 'true') {
+      safeLocalStorage.setItem('wordle_guest_opted_in', 'true');
+      saveTrustedDeviceStamp({ guestOptedIn: true, isAuthenticated: false, user: null });
+    }
+  }, [isAuthLoading, user]);
 
   const [hasSeenTutorial, setHasSeenTutorial] = useState(() =>
     safeLocalStorage.getItem('wordle_tutorial_completed') === 'true'
     || safeLocalStorage.getItem('wordle_last_hydrated_timestamp') !== null,
   );
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
-  const [isLeavingWelcome, setIsLeavingWelcome] = useState(false);
 
   const [hasSeenWordupTutorial, setHasSeenWordupTutorial] = useState(() =>
     safeLocalStorage.getItem('wordup_tutorial_completed') === 'true',
@@ -288,6 +291,8 @@ function MainApp() {
   const setIsSidebarOpen = useAppStore(s => s.setSidebarOpen);
   const isPreviousWordsOpen = useAppStore(s => s.isPreviousWordsOpen);
   const setIsPreviousWordsOpen = useAppStore(s => s.setPreviousWordsOpen);
+  const isWordLookupOpen = useAppStore(s => s.isWordLookupOpen);
+  const setIsWordLookupOpen = useAppStore(s => s.setWordLookupOpen);
 
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [moreGameMode, setMoreGameMode] = useState<'select' | 'wordup' | 'wordgrid' | 'upscramble' | 'wordscramble'>('select');
@@ -383,6 +388,18 @@ function MainApp() {
       return;
     }
 
+    const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
+    if (initialParams && (initialParams.get("open") === "play" || initialParams.has("starter"))) {
+      tabRestoredRef.current = true;
+      setIsChatOpen(false);
+      setIsChallengeOpen(false);
+      setIsStatsOpen(false);
+      setIsWordUpOpen(false);
+      setIsMoreOpen(false);
+      setWordupMode(null);
+      return;
+    }
+
     let stored = safeSessionStorage.getItem("wordle_last_viewed_tab");
     let isFromSession = true;
 
@@ -395,8 +412,9 @@ function MainApp() {
       try {
         const { tab, date: savedDate } = JSON.parse(stored);
         if (savedDate === date) {
-          // Cross-session recovery only restores WordUp
-          if (isFromSession || tab === "wordup") {
+          // Cross-session recovery only restores WordUp if today's daily game is already finished;
+          // on a fresh/unfinished day, always land straight on Play.
+          if (isFromSession || (tab === "wordup" && isAlreadyPlayedTodayOnLoad)) {
             tabRestoredRef.current = true;
             setIsChatOpen(tab === "chat");
             setIsChallengeOpen(tab === "challenges");
@@ -419,25 +437,15 @@ function MainApp() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isHydrated, date]);
+  }, [isHydrated, date, isAlreadyPlayedTodayOnLoad]);
 
   const [navLoading] = useState<{ active: boolean; message: string }>({
     active: false,
     message: "",
   });
 
-  // User-gesture push prompt bar
+  // User-gesture push prompt bar (deferred until user has at least 1 win)
   const [showNotificationBar, setShowNotificationBar] = useState(false);
-
-  useEffect(() => {
-    const checkNotificationBar = () => {
-      const supported = 'Notification' in window;
-      const notGranted = supported && Notification.permission !== 'granted';
-      const dismissed = safeLocalStorage.getItem('header_notification_dismissed') === 'true';
-      setShowNotificationBar(!!user && notGranted && !dismissed);
-    };
-    checkNotificationBar();
-  }, [user]);
 
   const handleEnablePush = async () => {
     try {
@@ -455,23 +463,6 @@ function MainApp() {
     setShowNotificationBar(false);
   };
 
-  const handlePlayAsGuest = () => {
-    safeLocalStorage.setItem('wordle_guest_opted_in', 'true');
-    if (date) {
-      safeLocalStorage.setItem('wordle_guest_banner_last_dismissed', date as string);
-      setGuestBannerLastDismissed(date as string);
-    }
-    saveTrustedDeviceStamp({ guestOptedIn: true, isAuthenticated: false, user: null });
-    setGuestOptedIn(true);
-    setIsLeavingWelcome(false);
-    setIsAuthOpen(false);
-  };
-
-  const handleSignInFromWelcome = () => {
-    setIsLeavingWelcome(true);
-    setIsAuthOpen(true);
-  };
-
   const handleDismissGuestBanner = () => {
     if (date) {
       safeLocalStorage.setItem('wordle_guest_banner_last_dismissed', date as string);
@@ -485,8 +476,7 @@ function MainApp() {
     isHydrated &&
     !isLoadingDate &&
     !isTutorialOpen &&
-    !hasSeenTutorial &&
-    (user || guestOptedIn);
+    !hasSeenTutorial;
 
   useEffect(() => {
     if (showTutorial) {
@@ -500,8 +490,7 @@ function MainApp() {
     isWordUpOpen &&
     !isWordupTutorialOpen &&
     !hasSeenWordupTutorial &&
-    !isTutorialOpen &&
-    (user || guestOptedIn);
+    !isTutorialOpen;
 
   useEffect(() => {
     if (showWordupTutorial) {
@@ -676,20 +665,12 @@ function MainApp() {
     return () => window.removeEventListener("open-auth-modal", handleOpenAuth);
   }, []);
 
-  // Reset isLeavingWelcome when auth modal closes without sign-in
-  useEffect(() => {
-    if (!isAuthOpen && isLeavingWelcome && !user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsLeavingWelcome(false);
-    }
-  }, [isAuthOpen, isLeavingWelcome, user]);
-
   // Handle URL query parameters for notifications routing
   useEffect(() => {
     const parseUrlParams = () => {
       const params = new URLSearchParams(window.location.search);
       const hasChallenge = params.has("challenge");
-      const hasOpen = params.has("open") || params.has("group_id") || params.has("dm_user_id");
+      const hasOpen = params.has("open") || params.has("starter") || params.has("group_id") || params.has("dm_user_id");
 
       const isWordUpHost = window.location.hostname.startsWith("wordup.");
       const path = window.location.pathname.toLowerCase().replace(/\/$/, "");
@@ -804,6 +785,60 @@ function MainApp() {
   // Stats Logic
   const { stats } = useWordleStats(user, isStatsOpen, date as string);
 
+  // Only show header push bar after user has won at least 1 game (peak-investment timing)
+  useEffect(() => {
+    const supported = 'Notification' in window;
+    const notGranted = supported && Notification.permission !== 'granted';
+    const dismissed = safeLocalStorage.getItem('header_notification_dismissed') === 'true';
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setShowNotificationBar(!!user && (stats?.gamesWon ?? 0) >= 1 && notGranted && !dismissed);
+  }, [user, stats?.gamesWon]);
+
+  // Silently sync user's local IANA timezone once per session for accurate local-time reminders
+  useEffect(() => {
+    if (!user?.id) return;
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (!tz) return;
+      const cacheKey = `variant_synced_tz_${user.id}`;
+      if (safeSessionStorage.getItem(cacheKey) === tz) return;
+      safeSessionStorage.setItem(cacheKey, tz);
+      supabase
+        .from('profiles')
+        .update({ timezone: tz })
+        .eq('id', user.id)
+        .then(() => {});
+    } catch {
+      // Ignore timezone detection issues
+    }
+  }, [user?.id]);
+
+  // 1-tap starter deep link (/?open=play&starter=SLATE) from emails/pushes
+  const appliedStarterLinkRef = useRef(false);
+  useEffect(() => {
+    if (appliedStarterLinkRef.current || !isHydrated || !config?.length || state.isGameOver) return;
+    const params = new URLSearchParams(window.location.search);
+    const rawStarter = params.get('starter')?.trim().toUpperCase();
+    if (!rawStarter) return;
+
+    appliedStarterLinkRef.current = true;
+    if (state.guesses.length === 0 && rawStarter.length === config.length && /^[A-Z]+$/.test(rawStarter)) {
+      import('./data/words').then(({ loadWordLists }) =>
+        loadWordLists(config.length, false).then(({ valid }) => {
+          if (valid.has(rawStarter)) {
+            actions.onSetGuess(rawStarter);
+          }
+        }),
+      ).catch(() => {});
+    }
+
+    params.delete('starter');
+    params.delete('open');
+    const cleanSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+  }, [isHydrated, config?.length, state.isGameOver, state.guesses.length, actions]);
+
   // Keyboard Input
   useKeyboard(
     actions,
@@ -815,6 +850,7 @@ function MainApp() {
     isInfoOpen ||
     isSidebarOpen ||
     isPreviousWordsOpen ||
+    isWordLookupOpen ||
     isWordUpOpen ||
     isNotificationsOpen ||
     isAuthOpen ||
@@ -1157,15 +1193,6 @@ function MainApp() {
     );
   }
 
-  if (!user && !guestOptedIn && !isLeavingWelcome) {
-    return (
-      <WelcomeScreen
-        onPlayAsGuest={handlePlayAsGuest}
-        onSignIn={handleSignInFromWelcome}
-      />
-    );
-  }
-
   const isChallengeContextActive = activeNavigationItem === "challenges" || isChallengeOpen;
 
   const currentTheme = (isChallengeContextActive && (selectedChallenge || isPlayingChallenge)) || isChallengeOpen || isStatsOpen || activeNavigationItem === "challenges" || activeNavigationItem === "leaderboard"
@@ -1239,7 +1266,12 @@ function MainApp() {
         isRevealing: state.isRevealing,
         usedHint: state.usedHint,
         canShowHint: stableGuessesCount >= 2,
-        isHintLocked: isRevalidating || ((stableGuessesCount >= (config?.maxAttempts ?? MAX_ATTEMPTS) - 1 || stableIsHintDisabled) && !state.usedHint),
+        isHintLocked:
+          isRevalidating ||
+          (!state.usedHint &&
+            (stableGuessesCount < 2 ||
+              (stableGuessesCount !== (config?.maxAttempts ?? MAX_ATTEMPTS) - 1 &&
+                stableIsHintDisabled))),
         syncStatus: isRevalidating && state.syncStatus === "idle" ? "syncing" : state.syncStatus,
         isMonday: isMonday
       }}
@@ -1261,7 +1293,7 @@ function MainApp() {
         <DisconnectedUI reconnectStatus={reconnectStatus} handleManualReconnect={handleManualReconnect} />
       )}
 
-      {!user && guestOptedIn && date && guestBannerLastDismissed !== date && (
+      {!user && date && guestBannerLastDismissed !== date && (
         <GuestBanner
           onSignIn={() => window.dispatchEvent(new CustomEvent("open-auth-modal"))}
           onDismiss={handleDismissGuestBanner}
@@ -1301,7 +1333,7 @@ function MainApp() {
           <main
             className={
               activeNavigationItem === "play"
-                ? "h-full flex flex-col bg-dark text-white p-2 sm:p-4"
+                ? "h-full flex flex-col bg-dark text-white p-2 sm:p-4 lg:p-0"
                 : "hidden"
             }
           >
@@ -1322,6 +1354,7 @@ function MainApp() {
                 onChar={actions.onChar}
                 onDelete={actions.onDelete}
                 onClearRow={actions.onClearRow}
+                onSetGuess={actions.onSetGuess}
                 onEnter={actions.onEnter}
                 onSetCursor={actions.onSetCursor}
                 onSetEditIndex={actions.onSetEditIndex}
@@ -1331,10 +1364,10 @@ function MainApp() {
                 canShowHint={!preferences.disableHints}
                 isHintLocked={
                   isRevalidating ||
-                  ((stableGuessesCount < 2 ||
-                    stableGuessesCount >= (config?.maxAttempts ?? MAX_ATTEMPTS) - 1 ||
-                    stableIsHintDisabled) &&
-                    !state.usedHint)
+                  (!state.usedHint &&
+                    (stableGuessesCount < 2 ||
+                      (stableGuessesCount !== (config?.maxAttempts ?? MAX_ATTEMPTS) - 1 &&
+                        stableIsHintDisabled)))
                 }
                 gameMessage={state.gameMessage}
                 targetWord={config?.word || ""}
@@ -1353,7 +1386,7 @@ function MainApp() {
           </main>
 
           {activeNavigationItem === "chat" && (
-            <div className="h-full w-full flex flex-col p-0 sm:p-2 bg-dark">
+            <div className="h-full w-full flex flex-col p-0 sm:p-2 lg:p-4 bg-dark">
               <Suspense fallback={<ChatSkeleton />}>
                 <FloatingChatBubble mode="full" onCloseFull={() => setIsChatOpen(false)} />
               </Suspense>
@@ -1365,7 +1398,7 @@ function MainApp() {
             <div
               className={
                 activeNavigationItem === "leaderboard"
-                  ? "h-full w-full flex flex-col items-center justify-center p-0 sm:p-2 bg-gray-900"
+                  ? "h-full w-full flex flex-col items-center justify-center p-0 sm:p-2 lg:p-4 bg-gray-900"
                   : "hidden"
               }
             >
@@ -1500,6 +1533,7 @@ function MainApp() {
           isNotificationsOpen: showNotifications,
           isAuthOpen,
           isPreviousWordsOpen,
+          isWordLookupOpen,
         }}
         actions={{
           setSettingsOpen: setIsSettingsOpen,
@@ -1515,6 +1549,8 @@ function MainApp() {
           setNotificationsOpen: setIsNotificationsOpen,
           setAuthOpen: setIsAuthOpen,
           setPreviousWordsOpen: setIsPreviousWordsOpen,
+          setWordLookupOpen: setIsWordLookupOpen,
+          onSelectLookupWord: actions.onSetGuess,
         }}
         gameContext={{
           user: user as AppUser,
@@ -1581,7 +1617,7 @@ function MainApp() {
         </Suspense>
       )}
 
-      <div className="fixed bottom-2 left-2 hidden sm:flex items-center gap-2 text-[10px] text-gray-600 z-40">
+      <div className="fixed bottom-2 left-2 hidden sm:flex lg:hidden items-center gap-2 text-[10px] text-gray-600 z-40">
         <a href="/privacy" className="hover:underline">
           Privacy Policy
         </a>

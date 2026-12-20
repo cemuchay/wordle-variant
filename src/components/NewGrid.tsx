@@ -1,5 +1,18 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { Check, ChevronRight, HelpCircle, Lightbulb, Loader2, Maximize2, Minimize2, RotateCcw, Search, Share2, X } from 'lucide-react';
+import {
+  BookOpen,
+  Check,
+  HelpCircle,
+  History,
+  Lightbulb,
+  Loader2,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Share2,
+  X,
+  Zap,
+} from 'lucide-react';
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { LAYOUT } from '../constants/game';
 import { ANIMATION_DURATION } from '../constants/ui';
@@ -42,12 +55,12 @@ const Cell = memo(({
   wordLength,
   isCursor,
   isEditMode,
-  cellSizePx
+  cellSizePx,
 }: CellProps) => {
   const tileClass = `
     flex items-center justify-center 
     font-bold uppercase transition-colors duration-300
-    border-2 text-white ${wordLength > 5 ? "rounded-md" : ""}
+    border-2 text-white ${wordLength > 5 ? 'rounded-md' : ''}
   `;
 
   let statusClass = 'border-gray-800';
@@ -89,10 +102,12 @@ const Cell = memo(({
     width: `${finalSize}px`,
     height: `${finalSize}px`,
     fontSize: `${finalSize * 0.45}px`,
-    ...(isRevealing && tileRevealStyle !== 'instant' ? {
-      animationDelay: `${revealIndex * perTileDelay}ms`,
-      animationFillMode: 'both'
-    } : {})
+    ...(isRevealing && tileRevealStyle !== 'instant'
+      ? {
+          animationDelay: `${revealIndex * perTileDelay}ms`,
+          animationFillMode: 'both',
+        }
+      : {}),
   };
 
   return (
@@ -103,6 +118,335 @@ const Cell = memo(({
 });
 
 Cell.displayName = 'Cell';
+
+interface GridToolbarProps {
+  wordLength: number;
+  maxAttempts: number;
+  guessesCount: number;
+  hasTypedChars: boolean;
+  isGameOver: boolean;
+  isChallenge: boolean;
+  isArchiveOrGuest: boolean;
+  currentStreak: number;
+  maxStreak: number;
+  isStreakFrozen: boolean;
+  canShowHint: boolean;
+  usedHint: boolean;
+  isHintLocked: boolean;
+  onHint?: () => void;
+  onLockedHintTap: () => void;
+  onClearRow?: () => void;
+  canShowStartersToggle: boolean;
+  isStartersVisible: boolean;
+  onToggleStarters?: () => void;
+  canShowWordLookup: boolean;
+  shouldGlowLookup: boolean;
+  onOpenWordLookup?: () => void;
+  onPrefetchWordLookup?: () => void;
+  canShowPreviousWords: boolean;
+  onOpenPreviousWords: () => void;
+  onPrefetchPreviousWords: () => void;
+  canShowHelp: boolean;
+  isHelpOpen: boolean;
+  onToggleHelp: () => void;
+  isBoardCollapsed: boolean;
+  onToggleBoardCollapse?: () => void;
+  isSharing: boolean;
+  isShareCopied: boolean;
+  onShareResults: () => void;
+}
+
+const ICON_BTN_BASE =
+  'w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl border transition-all duration-150 cursor-pointer active:scale-95 shrink-0';
+
+const GridToolbar = memo(({
+  wordLength,
+  maxAttempts,
+  guessesCount,
+  hasTypedChars,
+  isGameOver,
+  isChallenge,
+  isArchiveOrGuest,
+  currentStreak,
+  maxStreak,
+  isStreakFrozen,
+  canShowHint,
+  usedHint,
+  isHintLocked,
+  onHint,
+  onLockedHintTap,
+  onClearRow,
+  canShowStartersToggle,
+  isStartersVisible,
+  onToggleStarters,
+  canShowWordLookup,
+  shouldGlowLookup,
+  onOpenWordLookup,
+  onPrefetchWordLookup,
+  canShowPreviousWords,
+  onOpenPreviousWords,
+  onPrefetchPreviousWords,
+  canShowHelp,
+  isHelpOpen,
+  onToggleHelp,
+  isBoardCollapsed,
+  onToggleBoardCollapse,
+  isSharing,
+  isShareCopied,
+  onShareResults,
+}: GridToolbarProps) => {
+  const showStreak = !isChallenge && !isArchiveOrGuest && !isGameOver;
+  const showClear = !isGameOver && !!onClearRow && hasTypedChars;
+  const showStartersBtn =
+    !isGameOver &&
+    !hasTypedChars &&
+    guessesCount === 0 &&
+    canShowStartersToggle &&
+    !!onToggleStarters;
+  const showHintBtn = !isGameOver && canShowHint && !!onHint;
+  const showLookupBtn = !isGameOver && canShowWordLookup && !!onOpenWordLookup;
+  const showPrevWordsBtn = !isGameOver && canShowPreviousWords;
+  const showHelpBtn = !isGameOver && canShowHelp;
+  const showPostGameActions = isGameOver && !isChallenge && !isArchiveOrGuest;
+
+  const hasAnyRightAction =
+    showClear ||
+    showStartersBtn ||
+    showHintBtn ||
+    showLookupBtn ||
+    showPrevWordsBtn ||
+    showHelpBtn ||
+    showPostGameActions;
+
+  if (!showStreak && !hasAnyRightAction && isGameOver) {
+    return null;
+  }
+
+  const isHintUnavailable = isHintLocked || usedHint;
+  const hintTitle = usedHint
+    ? 'Hint used'
+    : isHintLocked
+      ? guessesCount < 2
+        ? 'Guess 2 words to unlock hint'
+        : 'Hint unavailable'
+      : 'Hint';
+
+  return (
+    <div className="w-full min-w-[240px] max-w-[min(92vw,420px)] mx-auto mb-2 h-9 flex items-center justify-between gap-2 px-0.5 shrink-0">
+      {/* Left: Minimal Context Pills */}
+      <div className="flex items-center gap-1.5 min-w-0">
+        {showStreak && (
+          <StreakCounter
+            size="small"
+            currentStreak={currentStreak}
+            maxStreak={maxStreak}
+            isFrozen={isStreakFrozen}
+          />
+        )}
+        <span
+          className="h-8 sm:h-9 px-2.5 rounded-xl bg-white/[0.05] border border-white/[0.08] text-[11px] font-semibold tabular-nums text-white/55 flex items-center justify-center shrink-0"
+          aria-label={`${wordLength} letters`}
+        >
+          {wordLength}L
+        </span>
+      </div>
+
+      {/* Right: Uniform Icon Controls */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        {showClear && (
+          <button
+            type="button"
+            onClick={onClearRow}
+            className={`${ICON_BTN_BASE} bg-rose-500/15 border-rose-400/30 text-rose-300 hover:bg-rose-500/25`}
+            title="Clear row"
+            aria-label="Clear row"
+          >
+            <RotateCcw size={15} />
+          </button>
+        )}
+
+        {showStartersBtn && (
+          <button
+            type="button"
+            onClick={onToggleStarters}
+            aria-pressed={isStartersVisible}
+            className={`${ICON_BTN_BASE} ${
+              isStartersVisible
+                ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25'
+                : 'bg-white/[0.06] border-white/[0.09] text-white/70 hover:bg-white/[0.12] hover:text-white'
+            }`}
+            title={isStartersVisible ? 'Hide starter words' : 'Show starter words'}
+            aria-label={isStartersVisible ? 'Hide starter words' : 'Show starter words'}
+          >
+            <Zap size={15} className={isStartersVisible ? 'fill-emerald-300/20' : undefined} />
+          </button>
+        )}
+
+        {showHintBtn && (
+          <button
+            type="button"
+            onClick={isHintUnavailable ? onLockedHintTap : onHint}
+            aria-disabled={isHintUnavailable}
+            className={`${ICON_BTN_BASE} ${
+              isHintUnavailable
+                ? 'bg-white/[0.04] border-white/[0.08] text-white/30 hover:bg-white/[0.07]'
+                : 'bg-amber-500/15 border-amber-400/35 text-amber-300 hover:bg-amber-500/25 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
+            }`}
+            title={hintTitle}
+            aria-label={hintTitle}
+          >
+            <Lightbulb size={15} className={!isHintUnavailable ? 'fill-amber-300/20' : undefined} />
+          </button>
+        )}
+
+        {showLookupBtn && (
+          <button
+            type="button"
+            onClick={onOpenWordLookup}
+            onPointerEnter={onPrefetchWordLookup}
+            onTouchStart={onPrefetchWordLookup}
+            className={`${ICON_BTN_BASE} relative ${
+              shouldGlowLookup
+                ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300 hover:bg-emerald-500/25 shadow-[0_0_16px_rgba(52,211,153,0.4)]'
+                : 'bg-white/[0.06] border-white/[0.09] text-white/70 hover:bg-white/[0.12] hover:text-white'
+            }`}
+            title="Word Lookup"
+            aria-label="Word Lookup"
+          >
+            {shouldGlowLookup && (
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse"
+              />
+            )}
+            <BookOpen size={15} />
+          </button>
+        )}
+
+        {showPrevWordsBtn && (
+          <button
+            type="button"
+            onClick={onOpenPreviousWords}
+            onPointerEnter={onPrefetchPreviousWords}
+            onTouchStart={onPrefetchPreviousWords}
+            className={`${ICON_BTN_BASE} bg-white/[0.06] border-white/[0.09] text-white/65 hover:bg-white/[0.12] hover:text-white`}
+            title="Previous Words"
+            aria-label="Previous Words"
+          >
+            <History size={15} />
+          </button>
+        )}
+
+        {showHelpBtn && (
+          <div className="relative">
+            <button
+              type="button"
+              onClick={onToggleHelp}
+              className={`${ICON_BTN_BASE} ${
+                isHelpOpen
+                  ? 'bg-white/15 border-white/25 text-white'
+                  : 'bg-white/[0.06] border-white/[0.09] text-white/65 hover:bg-white/[0.12] hover:text-white'
+              }`}
+              title="Rules & Controls"
+              aria-label="Rules & Controls"
+              aria-expanded={isHelpOpen}
+            >
+              <HelpCircle size={15} />
+            </button>
+            {isHelpOpen && (
+              <>
+                <div className="fixed inset-0 z-[9998] bg-black/55 backdrop-blur-[2px]" onClick={onToggleHelp} />
+                <div
+                  role="dialog"
+                  aria-label="Rules and controls"
+                  className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] w-72 max-w-[90vw] bg-[#141416]/95 backdrop-blur-xl border border-white/[0.12] p-4 rounded-2xl shadow-2xl text-left space-y-3 animate-in fade-in zoom-in-95 duration-150"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-white tracking-tight">How to Play</span>
+                    <button
+                      type="button"
+                      onClick={onToggleHelp}
+                      aria-label="Close help"
+                      className="w-6 h-6 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+
+                  <p className="text-[12px] text-white/65 leading-relaxed">
+                    Guess the {wordLength}-letter word in {maxAttempts} tries.
+                  </p>
+
+                  <ul className="text-[12px] text-white/85 space-y-2">
+                    <li className="flex items-center gap-2.5">
+                      <span className="w-3 h-3 rounded bg-correct shrink-0" />
+                      <span>Right letter, right spot</span>
+                    </li>
+                    <li className="flex items-center gap-2.5">
+                      <span className="w-3 h-3 rounded bg-present shrink-0" />
+                      <span>Right letter, wrong spot</span>
+                    </li>
+                    <li className="flex items-center gap-2.5">
+                      <span className="w-3 h-3 rounded bg-absent shrink-0 border border-white/10" />
+                      <span>Not in word</span>
+                    </li>
+                  </ul>
+
+                  {wordLength > 5 && (
+                    <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5 text-[11px] text-white/65 leading-relaxed">
+                      <div className="text-[11px] font-semibold text-white/90">Editing Controls</div>
+                      <p>
+                        <span className="text-blue-400 font-semibold">Tap</span> a cell to move the cursor.
+                      </p>
+                      <p>
+                        <span className="text-amber-300 font-semibold">Double-tap</span> or{' '}
+                        <span className="text-amber-300 font-semibold">long-press</span> a cell to edit in place without shifting.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {showPostGameActions && (
+          <>
+            {onToggleBoardCollapse && (
+              <button
+                type="button"
+                onClick={onToggleBoardCollapse}
+                className={`${ICON_BTN_BASE} bg-white/[0.07] border-white/[0.12] text-white/80 hover:bg-white/[0.14]`}
+                title={isBoardCollapsed ? 'Expand board' : 'Compact board'}
+                aria-label={isBoardCollapsed ? 'Expand board' : 'Compact board'}
+              >
+                {isBoardCollapsed ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onShareResults}
+              disabled={isSharing}
+              className={`${ICON_BTN_BASE} bg-emerald-500/15 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50`}
+              title={isShareCopied ? 'Copied' : 'Share'}
+              aria-label="Share results"
+            >
+              {isSharing ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : isShareCopied ? (
+                <Check size={14} />
+              ) : (
+                <Share2 size={14} />
+              )}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+});
+
+GridToolbar.displayName = 'GridToolbar';
 
 interface NewGridProps {
   wordLength: number;
@@ -123,6 +467,10 @@ interface NewGridProps {
   onToggleRules?: () => void;
   showRules?: boolean;
   onOpenPreviousWords?: () => void;
+  onOpenWordLookup?: () => void;
+  onPrefetchWordLookup?: () => void;
+  canShowWordLookup?: boolean;
+  shouldGlowLookup?: boolean;
   onOpenArchive?: () => void;
   onOpenGuestGame?: () => void;
   onOpenDailyEvent?: () => void;
@@ -134,9 +482,14 @@ interface NewGridProps {
   isBoardCollapsed?: boolean;
   onToggleBoardCollapse?: () => void;
   onClearRow?: () => void;
+  canShowStartersToggle?: boolean;
+  isStartersVisible?: boolean;
+  onToggleStarters?: () => void;
+  emptyGridOverlay?: React.ReactNode;
 }
 
 const LONG_PRESS_MS = 500;
+const TOP_TOOLBAR_HEIGHT_PX = 44;
 
 export const NewGrid: React.FC<NewGridProps> = memo(({
   wordLength,
@@ -157,9 +510,10 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
   onToggleRules,
   showRules,
   onOpenPreviousWords,
-  onOpenArchive,
-  onOpenGuestGame,
-  onOpenDailyEvent,
+  onOpenWordLookup,
+  onPrefetchWordLookup,
+  canShowWordLookup = false,
+  shouldGlowLookup = false,
   onHint,
   usedHint,
   canShowHint,
@@ -168,19 +522,34 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
   isBoardCollapsed = false,
   onToggleBoardCollapse,
   onClearRow,
+  canShowStartersToggle = false,
+  isStartersVisible = false,
+  onToggleStarters,
+  emptyGridOverlay,
 }) => {
-  const { isDesktop } = useIsResponsive();
+  const { isDesktop, isDesktopShell } = useIsResponsive();
   const { stats, triggerToast, date, profile } = useApp();
 
   const setPreviousWordsOpen = useAppStore((s) => s.setPreviousWordsOpen);
-  const isChallenge = gameplayType === 'challenge' || isChallengeMode;
+  const isChallenge = gameplayType === 'challenge' || Boolean(isChallengeMode);
   const isArchiveOrGuest = gameplayType === 'archive' || gameplayType === 'guest';
   const canShowPreviousWordsSearch = !isChallenge && !isArchiveOrGuest;
 
-  const isWonInitial = guesses.some(g => g.length === wordLength && g.every(res => res.status === 'correct'));
+  const isWonInitial = guesses.some(
+    (g) => g.length === wordLength && g.every((res) => res.status === 'correct'),
+  );
   const isLostInitial = !isWonInitial && guesses.length === maxAttempts;
   const isGameOverInitial = isWonInitial || isLostInitial;
-  const shouldHideNavButtons = isChallenge || isArchiveOrGuest || isGameOverInitial;
+
+  const [localHelpOpen, setLocalHelpOpen] = useState(false);
+  const isHelpOpen = onToggleRules ? Boolean(showRules) : localHelpOpen;
+  const handleToggleHelp = useCallback(() => {
+    if (onToggleRules) {
+      onToggleRules();
+    } else {
+      setLocalHelpOpen((prev) => !prev);
+    }
+  }, [onToggleRules]);
 
   const handleOpenPreviousWords = useCallback(() => {
     if (onOpenPreviousWords) {
@@ -195,49 +564,56 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
     prefetchPreviousWords(!!profile, date);
   }, [profile, date]);
 
-  const displayedRowCount = (isGameOverInitial && isBoardCollapsed)
-    ? Math.max(1, guesses.length)
-    : maxAttempts;
+  const displayedRowCount =
+    isGameOverInitial && isBoardCollapsed ? Math.max(1, guesses.length) : maxAttempts;
+
+  const hasToolbar =
+    !isGameOverInitial || (!isChallenge && !isArchiveOrGuest);
 
   let cellSizePx: number | null = null;
   if (maxGridWidth && maxGridHeight) {
-    const gapSize = compact ? 4 : 6;
-    const padding = compact ? LAYOUT.GRID_PADDING_COMPACT : LAYOUT.GRID_PADDING;
+    // Match actual Tailwind classes: gap-1/sm:gap-1.5 (compact) or gap-1.5/sm:gap-2 (default),
+    // and p-2 (compact/mobile) or sm:p-4 (desktop default).
+    const gapSize = compact ? (isDesktop ? 6 : 4) : isDesktop ? 8 : 6;
+    const padding = compact ? LAYOUT.GRID_PADDING_COMPACT : isDesktop ? LAYOUT.GRID_PADDING : 16;
     const extraWidth = maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD ? LAYOUT.GRID_EXTRA_WIDTH : 0;
-    const showTopBar = !shouldHideNavButtons || (!isGameOverInitial && !!onClearRow);
-    const topButtonsHeight = showTopBar ? 36 : 0;
+    const topButtonsHeight = hasToolbar ? TOP_TOOLBAR_HEIGHT_PX : 0;
 
-    const usableWidth = Math.max(180, maxGridWidth - padding - extraWidth);
-    const cellWidthLimit = Math.max(32, (usableWidth - (wordLength - 1) * gapSize) / wordLength);
+    const usableWidth = Math.max(160, maxGridWidth - padding - extraWidth);
+    const cellWidthLimit = Math.max(28, (usableWidth - (wordLength - 1) * gapSize) / wordLength);
 
     if (maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD) {
       cellSizePx = Math.floor(cellWidthLimit);
     } else {
-      const usableHeight = Math.max(180, maxGridHeight - padding - topButtonsHeight);
-      const cellHeightLimit = Math.max(32, (usableHeight - (displayedRowCount - 1) * gapSize) / displayedRowCount);
-      // Provide generous sizing while bounding to standard maximum
-      const maxTileBound = isDesktop ? 62 : 54;
+      const usableHeight = Math.max(120, maxGridHeight - padding - topButtonsHeight);
+      const cellHeightLimit = Math.max(
+        28,
+        (usableHeight - (displayedRowCount - 1) * gapSize) / displayedRowCount,
+      );
+      const maxTileBound = isDesktopShell ? 64 : isDesktop ? 60 : 54;
       cellSizePx = Math.floor(Math.max(28, Math.min(cellWidthLimit, cellHeightLimit, maxTileBound)));
     }
 
-    // On desktop in challenge mode, apply resize scale
     if (isDesktop && isChallenge) {
-      const resizeScale = maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD ? 0.35 : LAYOUT.GRID_RESIZE_SCALE;
+      const resizeScale =
+        maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD ? 0.35 : LAYOUT.GRID_RESIZE_SCALE;
       cellSizePx = Math.floor(cellSizePx * resizeScale);
     }
   } else {
-    // Fallback default cellSize if container dimensions haven't fired yet
-    cellSizePx = isDesktop ? 58 : 50;
+    cellSizePx = isDesktopShell ? 60 : isDesktop ? 56 : 50;
   }
 
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const handlePointerDown = useCallback((i: number) => {
-    if (wordLength <= 5) return;
-    longPressTimerRef.current = setTimeout(() => {
-      onSetEditIndex?.(i);
-      longPressTimerRef.current = null;
-    }, LONG_PRESS_MS);
-  }, [wordLength, onSetEditIndex]);
+  const handlePointerDown = useCallback(
+    (i: number) => {
+      if (wordLength <= 5) return;
+      longPressTimerRef.current = setTimeout(() => {
+        onSetEditIndex?.(i);
+        longPressTimerRef.current = null;
+      }, LONG_PRESS_MS);
+    },
+    [wordLength, onSetEditIndex],
+  );
 
   const handlePointerUp = useCallback(() => {
     if (longPressTimerRef.current) {
@@ -246,22 +622,28 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
     }
   }, []);
 
-  useEffect(() => () => {
-    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    },
+    [],
+  );
 
   const lastClickRef = useRef<{ time: number; index: number } | null>(null);
-  const handleCellClick = useCallback((i: number) => {
-    const now = Date.now();
-    const prev = lastClickRef.current;
-    if (wordLength > 5 && prev && prev.index === i && now - prev.time < 300) {
-      onSetEditIndex?.(i);
-      lastClickRef.current = null;
-      return;
-    }
-    lastClickRef.current = { time: now, index: i };
-    onSetCursor?.(i);
-  }, [wordLength, onSetCursor, onSetEditIndex]);
+  const handleCellClick = useCallback(
+    (i: number) => {
+      const now = Date.now();
+      const prev = lastClickRef.current;
+      if (wordLength > 5 && prev && prev.index === i && now - prev.time < 300) {
+        onSetEditIndex?.(i);
+        lastClickRef.current = null;
+        return;
+      }
+      lastClickRef.current = { time: now, index: i };
+      onSetCursor?.(i);
+    },
+    [wordLength, onSetCursor, onSetEditIndex],
+  );
 
   const [revealedRowsCount, setRevealedRowsCount] = useState(guesses.length);
 
@@ -280,17 +662,15 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
   const revealingRowIndex = isCurrentRevealing ? guesses.length - 1 : null;
   const attemptsCount = guesses.length;
   const isOneAttemptLeft = attemptsCount === maxAttempts - 1 && revealingRowIndex === null;
-  const isWon = guesses.some(g => g.length === wordLength && g.every(res => res.status === 'correct'));
+  const isWon = guesses.some(
+    (g) => g.length === wordLength && g.every((res) => res.status === 'correct'),
+  );
   const isLost = !isWon && attemptsCount === maxAttempts && revealingRowIndex === null;
   const isGameOver = isWon || isLost;
-  const empties = (isGameOver && isBoardCollapsed)
-    ? 0
-    : Math.max(0, maxAttempts - guesses.length - (!isGameOver && revealingRowIndex === null ? 1 : 0));
-
-  // Quick Nav Carousel State (infinite swipe, 3 items per slide)
-  const [navSlideIndex, setNavSlideIndex] = useState(0);
-  const touchStartXRef = useRef<number | null>(null);
-  const touchEndXRef = useRef<number | null>(null);
+  const empties =
+    isGameOver && isBoardCollapsed
+      ? 0
+      : Math.max(0, maxAttempts - guesses.length - (!isGameOver && revealingRowIndex === null ? 1 : 0));
 
   const lastGuess = guesses[guesses.length - 1];
   let hasRepeatedLetters = false;
@@ -308,7 +688,10 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
     }
   }
 
-  const [mascotData, setMascotData] = useState<{ expression: import('../wordup/shared/WordUpMascot').MascotExpression; label: string } | null>(null);
+  const [mascotData, setMascotData] = useState<{
+    expression: import('../wordup/shared/WordUpMascot').MascotExpression;
+    label: string;
+  } | null>(null);
 
   useEffect(() => {
     const delay = isCurrentRevealing ? returnAnimationTime(wordLength) : 0;
@@ -343,14 +726,18 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
 
   useEffect(() => {
     if (mascotData) {
-      window.dispatchEvent(new CustomEvent('mascot-changed', {
-        detail: { expression: mascotData.expression, label: mascotData.label }
-      }));
+      window.dispatchEvent(
+        new CustomEvent('mascot-changed', {
+          detail: { expression: mascotData.expression, label: mascotData.label },
+        }),
+      );
     }
     return () => {
-      window.dispatchEvent(new CustomEvent('mascot-changed', {
-        detail: null
-      }));
+      window.dispatchEvent(
+        new CustomEvent('mascot-changed', {
+          detail: null,
+        }),
+      );
     };
   }, [mascotData]);
 
@@ -365,7 +752,7 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
           if (scrollContainerRef.current) {
             scrollContainerRef.current.scrollTo({
               top: scrollContainerRef.current.scrollHeight,
-              behavior: 'smooth'
+              behavior: 'smooth',
             });
           }
         }, delay);
@@ -378,17 +765,26 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
         const rowHeight = targetRow.clientHeight;
 
         container.scrollTo({
-          top: targetTop - (containerHeight / 2) + (rowHeight / 2),
-          behavior: 'smooth'
+          top: targetTop - containerHeight / 2 + rowHeight / 2,
+          behavior: 'smooth',
         });
       }
     }
   }, [guesses.length, currentGuess.length, maxAttempts, isWon, isLost, isCurrentRevealing, wordLength]);
 
   const rowGapClass = compact ? 'gap-1 sm:gap-1.5' : 'gap-1.5 sm:gap-2';
-  const [showEditHelp, setShowEditHelp] = useState(false);
   const [isShareCopied, setIsShareCopied] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
+
+  const handleLockedHintTap = useCallback(() => {
+    if (usedHint) {
+      triggerToast?.('Hint already used.');
+    } else if (attemptsCount < 2) {
+      triggerToast?.('Guess 2 words to unlock hint.');
+    } else {
+      triggerToast?.('Hint unlocks on your final guess.');
+    }
+  }, [usedHint, attemptsCount, triggerToast]);
 
   const handleShareResults = useCallback(async () => {
     if (isSharing) return;
@@ -426,393 +822,77 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
     } finally {
       setIsSharing(false);
     }
-  }, [date, guesses, maxAttempts, isWon, usedHint, gameMessage, wordLength, profile, isSharing, triggerToast]);
+  }, [
+    date,
+    guesses,
+    maxAttempts,
+    isWon,
+    usedHint,
+    hintRecord,
+    gameMessage,
+    wordLength,
+    profile,
+    isSharing,
+    triggerToast,
+  ]);
+
+  const effectiveHintLocked = isHintLocked ?? attemptsCount < 2;
+  const hasTypedChars = currentGuess.replace(/\0/g, '').length > 0;
+  const canShowHelp = Boolean(onToggleRules) || wordLength > 5;
 
   return (
-    <div className={`relative mx-auto w-fit select-none shrink-0 `}>
-      {/* Challenge / Minimal Top Bar for Clear Row (When main nav bar is hidden but game is active) */}
-      {shouldHideNavButtons && !isGameOver && onClearRow && (
-        <div className="flex items-center justify-center mb-2 w-full shrink-0 px-0.5 py-0.5">
-          <button
-            onClick={onClearRow}
-            disabled={!currentGuess || currentGuess.length === 0}
-            className={`shrink-0 px-2.5 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg transition-all flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95 ${!currentGuess || currentGuess.length === 0
-              ? 'bg-white/5 text-gray-500 border border-white/5 opacity-40 cursor-not-allowed pointer-events-none'
-              : 'bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 hover:text-rose-200 border border-rose-500/30'
-              }`}
-            title="Clear current typed guess row"
-          >
-            <RotateCcw size={11} className={!currentGuess || currentGuess.length === 0 ? "text-gray-500" : "text-rose-400"} />
-            <span>clear row</span>
-          </button>
-        </div>
-      )}
-
-      {/* Top Lightweight Quick Nav Buttons (Hidden in challenge/archive/guest modes) */}
-      {!shouldHideNavButtons && (() => {
-        // Collect active nav button elements
-        const navItems: React.ReactNode[] = [];
-
-        if (!isGameOver && canShowHint && onHint) {
-          const isTooEarly = guesses.length < 2;
-          const isLocked = isHintLocked ?? isTooEarly;
-          const isUnavailable = isLocked || !!usedHint;
-
-          const getHintTooltip = () => {
-            if (usedHint) return "Hint Used";
-            if (isTooEarly) return "Unlock hint by guessing 2+ words";
-            if (isLocked) return "Hint Unavailable: Only one letter remains or max attempts reached";
-            return "Get Hint";
-          };
-
-          navItems.push(
-            <button
-              key="btn-hint"
-              onClick={onHint}
-              disabled={isUnavailable}
-              className={`shrink-0 w-full px-2 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg transition-all flex items-center justify-center gap-1 shadow-xs relative ${isUnavailable
-                ? 'bg-black/80 text-gray-500 border border-gray-800 opacity-50 cursor-not-allowed pointer-events-none'
-                : 'bg-yellow-500/20 text-yellow-300 hover:bg-yellow-500/30 border border-yellow-500/40 cursor-pointer active:scale-95 animate-pulse'
-                }`}
-              title={getHintTooltip()}
-            >
-              <Lightbulb size={12} className={isUnavailable ? "text-gray-600" : "text-yellow-400 fill-yellow-400/20"} />
-              <span className="truncate">{usedHint ? "hint used" : isLocked ? "hint 🔒" : "get hint"}</span>
-              {isLocked && !usedHint && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div className="w-[80%] h-[1.5px] bg-red-600/60 rotate-45" />
-                </div>
-              )}
-            </button>
-          );
-        }
-
-        if (!isGameOver && onClearRow) {
-          navItems.push(
-            <button
-              key="btn-clear"
-              onClick={onClearRow}
-              disabled={!currentGuess || currentGuess.length === 0}
-              className={`shrink-0 w-full px-2 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-95 ${!currentGuess || currentGuess.length === 0
-                ? 'bg-white/5 text-gray-500 border border-white/5 opacity-40 cursor-not-allowed pointer-events-none'
-                : 'bg-rose-500/15 hover:bg-rose-500/25 text-white'
-                }`}
-              title="Clear current typed guess row"
-            >
-              <RotateCcw size={11} className={!currentGuess || currentGuess.length === 0 ? "text-gray-500" : "text-rose-400"} />
-              <span className="truncate">clear row</span>
-            </button>
-          );
-        }
-
-        navItems.push(
-          <div key="item-streak" className="w-full flex justify-center">
-            <StreakCounter
-              size="small"
-              currentStreak={stats?.currentStreak ?? 0}
-              maxStreak={stats?.maxStreak ?? 0}
-            />
-          </div>
-        );
-
-        if (isGameOver && onToggleBoardCollapse) {
-          navItems.push(
-            <button
-              key="btn-collapse"
-              onClick={onToggleBoardCollapse}
-              className="shrink-0 w-full px-2 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg bg-white/10 hover:bg-white/20 text-white/90 border border-white/20 transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 shadow-xs"
-              title={isBoardCollapsed ? "View Full Board (6 rows)" : "Collapse Completed Board"}
-            >
-              {isBoardCollapsed ? (
-                <>
-                  <Maximize2 size={12} className="text-white shrink-0" />
-                  <span className="truncate">full board</span>
-                </>
-              ) : (
-                <>
-                  <Minimize2 size={12} className="text-white shrink-0" />
-                  <span className="truncate">compact</span>
-                </>
-              )}
-            </button>
-          );
-        }
-
-        if (isGameOver) {
-          navItems.push(
-            <button
-              key="btn-share"
-              onClick={handleShareResults}
-              disabled={isSharing}
-              className="shrink-0 w-full px-2 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 hover:text-emerald-200 border border-emerald-500/30 transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 shadow-xs disabled:opacity-50"
-              title="Share game results"
-            >
-              {isSharing ? (
-                <>
-                  <Loader2 size={12} className="animate-spin text-emerald-400 shrink-0" />
-                  <span className="truncate">sharing...</span>
-                </>
-              ) : isShareCopied ? (
-                <>
-                  <Check size={12} className="text-emerald-400 shrink-0" />
-                  <span className="truncate">copied!</span>
-                </>
-              ) : (
-                <>
-                  <Share2 size={12} className="text-emerald-400 shrink-0" />
-                  <span className="truncate">share</span>
-                </>
-              )}
-            </button>
-          );
-        }
-
-        navItems.push(
-          <button
-            key="btn-archive"
-            onClick={() => {
-              if (onOpenArchive) {
-                onOpenArchive();
-              } else {
-                window.dispatchEvent(new CustomEvent('open-free-play', { detail: { mode: 'archive' } }));
-              }
-            }}
-            className="shrink-0 w-full px-2 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-white border border-indigo-500/25 transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 shadow-xs"
-            title="Variant Archive"
-          >
-            <span className="truncate">archive</span>
-            <ChevronRight size={13} className="opacity-80 shrink-0" />
-          </button>
-        );
-
-        navItems.push(
-          <button
-            key="btn-event"
-            onClick={() => {
-              if (onOpenDailyEvent) {
-                onOpenDailyEvent();
-              } else {
-                window.dispatchEvent(new CustomEvent('open-challenges'));
-              }
-            }}
-            className="shrink-0 w-full px-2 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-white border border-emerald-500/25 transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 shadow-xs"
-            title="Daily Event / Bot Event"
-          >
-            <span className="truncate">daily event</span>
-            <ChevronRight size={13} className="opacity-80 shrink-0" />
-          </button>
-        );
-
-        navItems.push(
-          <button
-            key="btn-archive"
-            onClick={() => {
-              if (onOpenGuestGame) {
-                onOpenGuestGame();
-              } else {
-                window.dispatchEvent(new CustomEvent('open-free-play', { detail: { mode: 'guest' } }));
-              }
-            }}
-            className="shrink-0 w-full px-2 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg bg-pink-500/10 hover:bg-pink-500/20 text-white border border-pink-500/25 transition-all flex items-center justify-center gap-1 cursor-pointer active:scale-95 shadow-xs"
-            title="guest game"
-
-          >
-            <span className="truncate">guest game</span>
-            <ChevronRight size={13} className="opacity-80 shrink-0" />
-          </button>
-        );
-
-
-        // Group into slides of 3 items each
-        const itemsPerSlide = 3;
-        const totalSlides = Math.max(1, Math.ceil(navItems.length / itemsPerSlide));
-        const activeSlide = ((navSlideIndex % totalSlides) + totalSlides) % totalSlides;
-
-        const handleTouchStart = (e: React.TouchEvent) => {
-          touchStartXRef.current = e.touches[0].clientX;
-          touchEndXRef.current = null;
-        };
-
-        const handleTouchMove = (e: React.TouchEvent) => {
-          touchEndXRef.current = e.touches[0].clientX;
-        };
-
-        const handleTouchEnd = () => {
-          if (touchStartXRef.current !== null && touchEndXRef.current !== null) {
-            const diff = touchStartXRef.current - touchEndXRef.current;
-            if (Math.abs(diff) > 35) {
-              if (diff > 0) {
-                // Swipe left -> next slide (infinite loop)
-                setNavSlideIndex((prev) => (prev + 1) % totalSlides);
-              } else {
-                // Swipe right -> prev slide (infinite loop)
-                setNavSlideIndex((prev) => (prev - 1 + totalSlides) % totalSlides);
-              }
-            }
-          }
-          touchStartXRef.current = null;
-          touchEndXRef.current = null;
-        };
-
-        const currentSlideItems = navItems.slice(
-          activeSlide * itemsPerSlide,
-          activeSlide * itemsPerSlide + itemsPerSlide
-        );
-
-        return (
-          <div className="w-full max-w-[90vw] sm:max-w-md mx-auto mb-2.5 select-none flex flex-col items-center">
-            {/* Carousel Container */}
-            <div
-              className="w-full overflow-hidden touch-pan-y flex justify-center"
-              onTouchStart={handleTouchStart}
-              onTouchMove={handleTouchMove}
-              onTouchEnd={handleTouchEnd}
-            >
-              <div
-                className={`items-center min-h-[34px] px-1 py-0.5 w-full ${currentSlideItems.length === 3
-                  ? 'grid grid-cols-3 gap-1.5 sm:gap-2'
-                  : 'flex justify-center gap-1.5 sm:gap-2'
-                  }`}
-              >
-                {currentSlideItems.map((item, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex items-center justify-center min-w-0 ${currentSlideItems.length === 3
-                      ? 'w-full'
-                      : currentSlideItems.length === 2
-                        ? 'w-1/2 max-w-[140px]'
-                        : 'w-full max-w-[150px]'
-                      }`}
-                  >
-                    {item}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Carousel Dot Indicators (When more than 1 slide) */}
-            {totalSlides > 1 && (
-              <div className="flex items-center justify-center gap-1.5 mt-1">
-                {Array.from({ length: totalSlides }).map((_, sIdx) => (
-                  <button
-                    key={sIdx}
-                    onClick={() => setNavSlideIndex(sIdx)}
-                    className={`transition-all rounded-full cursor-pointer ${sIdx === activeSlide
-                      ? 'w-3.5 h-1 bg-amber-400'
-                      : 'w-1.5 h-1 bg-white/20 hover:bg-white/40'
-                      }`}
-                    title={`Slide ${sIdx + 1}`}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
-        );
-      })()}
-
-
-      {/*Right Side Rules & Quick Tools */}
-      {(onToggleRules || wordLength > 5 || canShowPreviousWordsSearch) && (
-        <div className="absolute top-12 right-2 flex items-center gap-2 md:left-full md:ml-3 md:top-2 md:flex-col md:right-auto z-30 shrink-0">
-          {canShowPreviousWordsSearch && (
-            <button
-              type="button"
-              onClick={handleOpenPreviousWords}
-              onPointerEnter={handlePrefetchPreviousWords}
-              onTouchStart={handlePrefetchPreviousWords}
-              className="w-5 h-5 sm:w-7 sm:h-7 flex items-center justify-center rounded-xl bg-white/10 text-white/60 hover:bg-white/20 hover:text-white active:scale-95 transition-all cursor-pointer"
-              title="Search Previous Words"
-              aria-label="Search Previous Words"
-            >
-              <Search size={13} className="sm:w-[15px] sm:h-[15px]" />
-            </button>
-          )}
-          {onToggleRules && (
-            <div className="relative">
-              <button
-                onClick={onToggleRules}
-                className="w-3.5 h-3.5 sm:w-7 sm:h-7 flex items-center justify-center rounded-xl bg-white/10 text-white/50 hover:bg-white/20 hover:text-white/80 transition-all cursor-pointer"
-                title="Quick rules"
-              >
-                <HelpCircle size={15} />
-              </button>
-              {showRules && (
-                <>
-                  <div className="fixed inset-0 z-[9998] bg-black/50" onClick={onToggleRules} />
-                  <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] w-64 max-w-[90vw] bg-gray-900/95 backdrop-blur-md border border-white/10 p-3.5 rounded-2xl shadow-2xl text-left animate-in fade-in zoom-in-95 duration-150">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[9px] font-black uppercase tracking-wider text-correct">Quick Rules</span>
-                      <button onClick={onToggleRules} className="text-gray-500 hover:text-white p-0.5 rounded-full hover:bg-white/10 transition-colors cursor-pointer">
-                        <X size={14} />
-                      </button>
-                    </div>
-                    <p className="text-[9px] text-gray-400 uppercase font-black tracking-wide mb-2 leading-relaxed">
-                      Guess the word in {maxAttempts} tries. Colors show status:
-                    </p>
-                    <ul className="text-[9px] text-gray-300 space-y-1 font-black uppercase tracking-wide">
-                      <li className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-correct shrink-0 border border-white/10" />
-                        <span>Correct Spot</span>
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-present shrink-0 border border-white/10" />
-                        <span>Wrong Spot</span>
-                      </li>
-                      <li className="flex items-center gap-1.5">
-                        <span className="w-2.5 h-2.5 rounded bg-absent shrink-0 border border-white/10" />
-                        <span>Not In Word</span>
-                      </li>
-                    </ul>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {wordLength > 5 && (
-            <div className="relative">
-              <button
-                onClick={() => setShowEditHelp(!showEditHelp)}
-                className="w-5 h-5 sm:w-7 sm:h-7 flex items-center justify-center rounded-xl bg-white/10 text-white/50 hover:bg-white/20 hover:text-white/80 text-xs font-bold transition-all cursor-pointer"
-                title="Edit controls help"
-              >
-                ?
-              </button>
-              {showEditHelp && (
-                <>
-                  <div className="fixed inset-0 z-[9998] bg-black/50" onClick={() => setShowEditHelp(false)} />
-                  <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] w-64 max-w-[90vw] bg-slate-900 border border-white/10 rounded-xl p-3 shadow-2xl text-[11px] leading-relaxed text-white/80 space-y-1.5 animate-in fade-in zoom-in-95 duration-150">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <div className="font-bold text-white/90 text-xs">Editing Controls</div>
-                      <button onClick={() => setShowEditHelp(false)} className="text-gray-500 hover:text-white p-0.5 rounded-full hover:bg-white/10 transition-colors cursor-pointer">
-                        <X size={14} />
-                      </button>
-                    </div>
-                    <p><span className="text-blue-400 font-bold">Tap</span> a cell to move the cursor there.</p>
-                    <p><span className="text-red-400 font-bold">Backspace</span> deletes the letter at cursor and shifts remaining left.</p>
-                    <p><span className="text-yellow-400 font-bold">Double-click</span> or <span className="text-yellow-400 font-bold">long-press</span> a cell to enter <span className="text-yellow-400">edit mode</span>.</p>
-                    <p>In edit mode, <span className="text-red-400 font-bold">Backspace</span> clears that cell without shifting. Type a letter to fill it.</p>
-                    <button
-                      onClick={() => setShowEditHelp(false)}
-                      className="mt-2 w-full text-center text-[10px] text-white/40 hover:text-white/70 uppercase tracking-wider font-bold cursor-pointer"
-                    >
-                      Got it
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+    <div className="relative mx-auto w-fit select-none shrink-0 flex flex-col items-center">
+      {/* Unified Minimal Top Bar */}
+      <GridToolbar
+        wordLength={wordLength}
+        maxAttempts={maxAttempts}
+        guessesCount={attemptsCount}
+        hasTypedChars={hasTypedChars}
+        isGameOver={isGameOver}
+        isChallenge={isChallenge}
+        isArchiveOrGuest={isArchiveOrGuest}
+        currentStreak={stats?.currentStreak ?? 0}
+        maxStreak={stats?.maxStreak ?? 0}
+        isStreakFrozen={Boolean(stats?.isFrozen)}
+        canShowHint={Boolean(canShowHint)}
+        usedHint={Boolean(usedHint)}
+        isHintLocked={effectiveHintLocked}
+        onHint={onHint}
+        onLockedHintTap={handleLockedHintTap}
+        onClearRow={onClearRow}
+        canShowStartersToggle={canShowStartersToggle}
+        isStartersVisible={isStartersVisible}
+        onToggleStarters={onToggleStarters}
+        canShowWordLookup={canShowWordLookup}
+        shouldGlowLookup={shouldGlowLookup}
+        onOpenWordLookup={onOpenWordLookup}
+        onPrefetchWordLookup={onPrefetchWordLookup}
+        canShowPreviousWords={canShowPreviousWordsSearch}
+        onOpenPreviousWords={handleOpenPreviousWords}
+        onPrefetchPreviousWords={handlePrefetchPreviousWords}
+        canShowHelp={canShowHelp}
+        isHelpOpen={isHelpOpen}
+        onToggleHelp={handleToggleHelp}
+        isBoardCollapsed={isBoardCollapsed}
+        onToggleBoardCollapse={onToggleBoardCollapse}
+        isSharing={isSharing}
+        isShareCopied={isShareCopied}
+        onShareResults={handleShareResults}
+      />
 
       <div
         ref={scrollContainerRef}
-        className={maxAttempts > 6 ? "overflow-y-auto overflow-hidden scrollbar-thin pr-1.5" : ""}
-        style={maxAttempts > 6 ? { maxHeight: isDesktop ? 'min(280px, 35vh)' : 'min(360px, 60vh)', overflowY: 'auto' } : undefined}
+        className={`relative ${maxAttempts > 6 ? 'overflow-y-auto overflow-hidden scrollbar-thin pr-1.5' : ''}`}
+        style={
+          maxAttempts > 6
+            ? { maxHeight: isDesktop ? 'min(280px, 35vh)' : 'min(360px, 60vh)', overflowY: 'auto' }
+            : undefined
+        }
       >
         <div
-          className={`flex flex-col mx-auto h-fit max-h-full items-center justify-center rounded-2xl ${isChallengeMode ? 'bg-correct/5 shadow-[0_0_30px_rgba(0,255,0,0.08)] border border-correct/20' : ''} ${compact ? 'gap-1 sm:gap-1.5 p-2' : 'gap-1.5 sm:gap-2 p-2 sm:p-4'}`}
+          className={`flex flex-col mx-auto h-fit max-h-full items-center justify-center rounded-2xl ${
+            isChallengeMode ? 'bg-correct/5 shadow-[0_0_30px_rgba(0,255,0,0.08)] border border-correct/20' : ''
+          } ${compact ? 'gap-1 sm:gap-1.5 p-2' : 'gap-1.5 sm:gap-2 p-2 sm:p-4'}`}
           style={{ width: 'max-content' }}
         >
           {/* Past Guesses */}
@@ -857,7 +937,7 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
                 {Array.from({ length: wordLength }).map((_, i) => {
                   const isHinted = hintRecord?.index === i;
                   const raw = currentGuess[i];
-                  const letter = raw === '\0' ? '' : (raw || (isHinted ? hintRecord?.letter : ''));
+                  const letter = raw === '\0' ? '' : raw || (isHinted ? hintRecord?.letter : '');
                   const isEditMode = editIndex === i;
 
                   return (
@@ -910,6 +990,9 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
             );
           })}
         </div>
+
+        {/* Optional zero-CLS overlay inside empty grid space (e.g., Popular Starters nudge) */}
+        {emptyGridOverlay}
       </div>
     </div>
   );

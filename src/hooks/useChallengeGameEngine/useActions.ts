@@ -101,6 +101,14 @@ export const useActions = ({
       dispatch({ type: "RESET_CURRENT_GUESS" });
    }, [isGameOver, dispatch]);
 
+   const onSetGuess = useCallback(
+      (word: string) => {
+         if (isGameOver) return;
+         dispatch({ type: "SET_CURRENT_GUESS", word, wordLength });
+      },
+      [isGameOver, dispatch, wordLength],
+   );
+
    const onSetCursor = useCallback(
       (index: number) => {
          dispatch({ type: "SET_CURSOR", index });
@@ -418,20 +426,19 @@ triggerToast(
          return;
       }
 
-      if (guesses.length >= 5) {
-         triggerToast("Hint locked on last available guess.");
-         return;
-      }
-      if (isHintDisabled(targetWord, guesses)) {
-         triggerToast("Hint disabled: Only one letter remains!");
-         return;
-      }
       if (guesses.length < 2) {
          triggerToast("Hint unlocks after 2 attempts.", TOAST_DURATION.DEFAULT);
          return;
       }
+      const isFinalGuess = guesses.length === maxAttempts - 1;
+      if (!isFinalGuess && isHintDisabled(targetWord, guesses)) {
+         triggerToast("Hint unlocks on your final guess when 1 letter remains.");
+         return;
+      }
 
-      const hint = getHint(targetWord, guesses);
+      const hint = getHint(targetWord, guesses, {
+         allowFinalRescue: isFinalGuess,
+      });
       if (hint) {
          const hintWithRow = { ...hint, row: guesses.length };
          dispatch({ type: "SET_HINT", hint: hintWithRow });
@@ -486,6 +493,7 @@ triggerToast(
       usedHint,
       challenge.disable_hints,
       guesses,
+      maxAttempts,
       targetWord,
       triggerToast,
       dispatch,
@@ -502,6 +510,7 @@ triggerToast(
          onChar,
          onDelete,
          onClearRow,
+         onSetGuess,
          onEnter,
          handleHint,
          retrySync,
@@ -514,6 +523,7 @@ triggerToast(
          onChar,
          onDelete,
          onClearRow,
+         onSetGuess,
          onEnter,
          handleHint,
          retrySync,

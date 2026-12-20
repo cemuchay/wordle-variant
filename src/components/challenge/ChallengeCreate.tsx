@@ -542,6 +542,7 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
     const [isBotMarathon, setIsBotMarathon] = useState(false);
     const [isHandicap, setIsHandicap] = useState(false);
     const [disableHints, setDisableHints] = useState(false);
+    const [disableWordLookup, setDisableWordLookup] = useState(false);
     const [isShapeshifter, setIsShapeshifter] = useState(false);
     const [handicapMode, setHandicapMode] = useState<'random' | 'custom'>('random');
     const [handicapLevel, setHandicapLevel] = useState<'easy' | 'normal' | 'difficult'>('normal');
@@ -602,6 +603,7 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
             }
             setIsCustomWord(!!editingChallenge.is_custom_word);
             setDisableHints(!!editingChallenge.disable_hints);
+            setDisableWordLookup(!!editingChallenge.disable_word_lookup);
             setIsShapeshifter(!!editingChallenge.is_shapeshifter);
 
             const hasHandicap = !!editingChallenge.handicap_starter || !!editingChallenge.handicap_starters;
@@ -704,6 +706,7 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
             handicapStarter,
             handicapStartersArray,
             disableHints,
+            disableWordLookup,
             isShapeshifter,
             isBotMarathon
         };
@@ -712,7 +715,7 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
             name,
             config
         });
-    }, [mode, length, maxTime, marathonForceOrder, marathonGames, marathonType, isPublic, maxParticipants, lifespanHours, isCustomWord, customWord, customMarathonWords, timerType, marathonTimersArray, marathonTimersInput, isHandicap, handicapMode, handicapLevel, handicapRows, handicapEnforced, handicapStarter, handicapStartersArray, disableHints, isShapeshifter, isBotMarathon, addChallengePreset]);
+    }, [mode, length, maxTime, marathonForceOrder, marathonGames, marathonType, isPublic, maxParticipants, lifespanHours, isCustomWord, customWord, customMarathonWords, timerType, marathonTimersArray, marathonTimersInput, isHandicap, handicapMode, handicapLevel, handicapRows, handicapEnforced, handicapStarter, handicapStartersArray, disableHints, disableWordLookup, isShapeshifter, isBotMarathon, addChallengePreset]);
 
     const handleLoadPreset = useCallback((preset: ChallengePreset) => {
         const c = preset.config;
@@ -744,6 +747,7 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
         if (c.handicapStarter !== undefined) setHandicapStarter(c.handicapStarter);
         if (c.handicapStartersArray !== undefined) setHandicapStartersArray(c.handicapStartersArray);
         if (c.disableHints !== undefined) setDisableHints(c.disableHints);
+        if (c.disableWordLookup !== undefined) setDisableWordLookup(c.disableWordLookup);
         if (c.isShapeshifter !== undefined) setIsShapeshifter(c.isShapeshifter);
         if (c.isBotMarathon !== undefined) setIsBotMarathon(c.isBotMarathon);
     }, [setMode, setLength, setMaxTime]);
@@ -1032,6 +1036,7 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
         setIsBotMarathon(false);
         setIsHandicap(false);
         setDisableHints(false);
+        setDisableWordLookup(false);
         setIsShapeshifter(false);
         setHandicapMode('random');
         setHandicapLevel('normal');
@@ -1063,6 +1068,7 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
             lifespanHours,
             invitedIds,
             disableHints,
+            disableWordLookup,
             is_bot_marathon: isBotMarathon,
             isBotMarathon: isBotMarathon,
             isShapeshifter: length === 2 ? false : isShapeshifter,
@@ -1131,7 +1137,7 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
         if (onSuccess) {
             onSuccess();
         }
-    }, [errors, isPublic, maxParticipants, isCustomWord, customWord, customMarathonWords, customSentence, sentenceWordCount, isHandicap, handicapEnforced, handicapMode, handicapLevel, handicapRows, handicapStarter, handicapStarter2, handicapStartersArray, handicapStartersArray2, lifespanHours, length, handleCreate, handleEdit, mode, timerType, marathonTimersArray, marathonGames, marathonForceOrder, onSuccess, editingChallenge, invitedIds, ask, isShapeshifter, isBotMarathon, disableHints, globalDifficulty, marathonDifficultyMode, marathonDifficulties, notifyCreator, resetAllFormState]);
+    }, [errors, isPublic, maxParticipants, isCustomWord, customWord, customMarathonWords, customSentence, sentenceWordCount, isHandicap, handicapEnforced, handicapMode, handicapLevel, handicapRows, handicapStarter, handicapStarter2, handicapStartersArray, handicapStartersArray2, lifespanHours, length, handleCreate, handleEdit, mode, timerType, marathonTimersArray, marathonGames, marathonForceOrder, onSuccess, editingChallenge, invitedIds, ask, isShapeshifter, isBotMarathon, disableHints, disableWordLookup, globalDifficulty, marathonDifficultyMode, marathonDifficulties, notifyCreator, resetAllFormState]);
 
     const summarySettings = useMemo((): ChallengeFormSettings => ({
         mode,
@@ -1156,10 +1162,11 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
         handicapEnforced,
         isShapeshifter,
         disableHints,
+        disableWordLookup,
         isBotMarathon,
         isEditing: !!editingChallenge,
         errorCount: errors.length,
-    }), [mode, length, maxAttempts, maxTime, marathonGames, marathonForceOrder, timerType, marathonTimersArray, invitedIds, isPublic, maxParticipants, lifespanHours, isCustomWord, customMarathonWords, isHandicap, handicapMode, handicapLevel, handicapRows, handicapEnforced, isShapeshifter, disableHints, isBotMarathon, editingChallenge, errors]);
+    }), [mode, length, maxAttempts, maxTime, marathonGames, marathonForceOrder, timerType, marathonTimersArray, invitedIds, isPublic, maxParticipants, lifespanHours, isCustomWord, customMarathonWords, isHandicap, handicapMode, handicapLevel, handicapRows, handicapEnforced, isShapeshifter, disableHints, disableWordLookup, isBotMarathon, editingChallenge, errors]);
 
     const topRef = useRef<HTMLDivElement>(null);
 
@@ -1310,6 +1317,25 @@ export const ChallengeCreate = memo(function ChallengeCreate({ onSuccess, editin
                                 type="checkbox"
                                 checked={disableHints}
                                 onChange={(e) => setDisableHints(e.target.checked)}
+                                className="w-5 h-5 accent-correct cursor-pointer"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Disable Word Lookup Option */}
+                    <div className="space-y-3 bg-black/20 p-4 rounded-xl border border-white/5">
+                        <div className="flex items-center justify-between">
+                            <OptionLabel
+                                label="Disable Word Lookup"
+                                tooltip="Word Lookup is enabled by default. Turn this on to disable the alphabetical word lookup assistant for this challenge."
+                                activeTooltip={activeTooltip}
+                                setActiveTooltip={setActiveTooltip}
+                                tooltipId="disableWordLookup"
+                            />
+                            <input
+                                type="checkbox"
+                                checked={disableWordLookup}
+                                onChange={(e) => setDisableWordLookup(e.target.checked)}
                                 className="w-5 h-5 accent-correct cursor-pointer"
                             />
                         </div>

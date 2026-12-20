@@ -24,7 +24,29 @@ Deno.serve(async (req) => {
 
    try {
       const body = await req.json();
-      let payload: { user_id: string; notification_id?: string; title: string; body: string; url: string; tag?: string };
+      let payload: {
+         user_id: string;
+         notification_id?: string;
+         title: string;
+         body: string;
+         url: string;
+         tag?: string;
+         renotify?: boolean;
+      };
+
+      const appendPushSource = (rawUrl: string): string => {
+         try {
+            const parsed = new URL(rawUrl, "https://wordle-variant.xyz");
+            if (!parsed.searchParams.has("source")) {
+               parsed.searchParams.set("source", "push_notification");
+            }
+            return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+         } catch {
+            return rawUrl.includes("?")
+               ? `${rawUrl}&source=push_notification`
+               : `${rawUrl}?source=push_notification`;
+         }
+      };
 
       // Handle Supabase Webhook format
       if (body.record && body.table === "notifications") {
@@ -68,8 +90,9 @@ Deno.serve(async (req) => {
             notification_id: record.id,
             title: record.title || "New Notification",
             body: record.message || "You have a new update.",
-            url: targetUrl,
+            url: appendPushSource(targetUrl),
             tag: record.data?.tag || undefined,
+            renotify: Boolean(record.data?.renotify),
          };
       } else {
          // Handle manual/legacy format
@@ -78,8 +101,9 @@ Deno.serve(async (req) => {
             notification_id: body.notification_id,
             title: body.title || "New Notification",
             body: body.body || "You have a new update.",
-            url: body.url || "/",
+            url: appendPushSource(body.url || "/"),
             tag: body.tag || undefined,
+            renotify: Boolean(body.renotify),
          };
       }
 
@@ -119,6 +143,7 @@ Deno.serve(async (req) => {
                   title: payload.title, 
                   body: payload.body, 
                   url: payload.url,
+                  renotify: Boolean(payload.renotify),
                   ...(payload.tag ? { tag: payload.tag } : {}),
                }),
             )

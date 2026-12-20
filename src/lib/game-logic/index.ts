@@ -282,8 +282,12 @@ export const isHintDisabled = (word: string, guesses: GuessResult[][]) => {
  *
  * @returns {letter: string, index: number} or null if hints are disabled / word solved.
  */
-export const getHint = (word: string, guesses: GuessResult[][]) => {
-   if (isHintDisabled(word, guesses)) return null;
+export const getHint = (
+   word: string,
+   guesses: GuessResult[][],
+   options?: { allowFinalRescue?: boolean },
+) => {
+   if (!options?.allowFinalRescue && isHintDisabled(word, guesses)) return null;
 
    const targetWord = word.toUpperCase();
    const correctIndices = new Set<number>();

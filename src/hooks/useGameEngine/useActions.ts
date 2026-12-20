@@ -68,6 +68,17 @@ export const useActions = ({
       dispatch({ type: "RESET_CURRENT_GUESS" });
    }, [dispatch]);
 
+   const onSetGuess = useCallback(
+      (word: string) => {
+         dispatch({
+            type: "SET_CURRENT_GUESS",
+            word,
+            maxLength: config?.length || DEFAULT_WORD_LENGTH,
+         });
+      },
+      [dispatch, config?.length],
+   );
+
    const onSetCursor = useCallback(
       (index: number) => {
          dispatch({ type: "SET_CURSOR", index });
@@ -364,16 +375,15 @@ export const useActions = ({
          state.usedHint
       )
          return;
-      if (state.guesses.length >= config.maxAttempts - 1) {
-         triggerToast("Hint locked on last available guess.");
-         return;
-      }
-      if (isHintDisabled(config.word, state.guesses)) {
-         triggerToast("Hint disabled: Only one letter remains!");
+      const isFinalGuess = state.guesses.length === config.maxAttempts - 1;
+      if (!isFinalGuess && isHintDisabled(config.word, state.guesses)) {
+         triggerToast("Hint unlocks on your final guess when 1 letter remains.");
          return;
       }
 
-      const hint = getHint(config.word, state.guesses);
+      const hint = getHint(config.word, state.guesses, {
+         allowFinalRescue: isFinalGuess,
+      });
       if (hint) {
          const hintWithRow = { ...hint, row: state.guesses.length };
 
@@ -452,6 +462,7 @@ export const useActions = ({
       onChar,
       onDelete,
       onClearRow,
+      onSetGuess,
       onEnter,
       handleHint,
       loadState,

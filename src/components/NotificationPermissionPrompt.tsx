@@ -2,16 +2,19 @@ import { useState, useEffect } from 'react';
 import { subscribeToPush } from '../lib/pushService';
 import { useAuth } from '../hooks/useAuth';
 import { useIsStandalone } from '../hooks/useIsStandalone';
+import { useAppStore } from '../store/useAppStore';
 import { safeLocalStorage, safeSessionStorage } from '../utils/storage';
 
 export default function NotificationPermissionPrompt() {
   const { user } = useAuth();
   const isStandalone = useIsStandalone();
+  const gamesWon = useAppStore((s) => s.stats.gamesWon);
   const [showPrompt, setShowPrompt] = useState(false);
   const [isDismissed, setIsDismissed] = useState(false);
 
   useEffect(() => {
-    if (!user) {
+    // Peak-investment timing: never ask on cold open before user has won at least 1 game
+    if (!user || gamesWon < 1) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setShowPrompt(false);
       return;
@@ -32,7 +35,7 @@ export default function NotificationPermissionPrompt() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setShowPrompt(true);
     }
-  }, [user, isStandalone]);
+  }, [user, isStandalone, gamesWon]);
 
   const handleEnable = async () => {
     try {

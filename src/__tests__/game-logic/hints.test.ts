@@ -129,4 +129,20 @@ describe('getHint', () => {
       expect(typeof hint!.letter).toBe('string')
       expect(typeof hint!.index).toBe('number')
    })
+
+   it('allows final-guess rescue even when only 1 letter remains', () => {
+      const guesses: GuessResult[][] = [
+         [g('W', 'correct'), g('O', 'correct'), g('R', 'correct'), g('D', 'correct'), g('X', 'absent')],
+      ]
+      expect(getHint('WORDS', guesses)).toBeNull()
+      const rescue = getHint('WORDS', guesses, { allowFinalRescue: true })
+      expect(rescue).toEqual({ letter: 'S', index: 4 })
+   })
+
+   it('returns null on final-guess rescue if word is already completely green', () => {
+      const guesses: GuessResult[][] = [
+         [g('W', 'correct'), g('O', 'correct'), g('R', 'correct'), g('D', 'correct'), g('S', 'correct')],
+      ]
+      expect(getHint('WORDS', guesses, { allowFinalRescue: true })).toBeNull()
+   })
 })

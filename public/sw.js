@@ -137,7 +137,7 @@ self.addEventListener("push", (event) => {
       icon: "/pwa_192x192.png",
       badge: "/favicon-32x32.png",
       tag: data.tag || undefined,
-      renotify: !!data.tag,
+      renotify: Boolean(data.renotify),
       data: { url: data.url || "/" },
    };
 

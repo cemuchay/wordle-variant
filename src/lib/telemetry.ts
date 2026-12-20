@@ -73,16 +73,21 @@ function saveLocalBucket(bucket: TelemetryBucket | null): void {
 }
 
 /**
- * Checks if the current session was opened via a push notification
+ * Checks if the current session was opened via a push or email reminder notification
  */
 export function checkIsNotificationLaunch(): boolean {
    if (typeof window === "undefined") return false;
    try {
       const url = new URL(window.location.href);
-      const isPushSource = url.searchParams.get("source") === "push_notification" ||
-                           url.searchParams.get("utm_medium") === "push" ||
-                           url.searchParams.get("notification") === "true";
-      return isPushSource;
+      const source = url.searchParams.get("source");
+      const utmMedium = url.searchParams.get("utm_medium");
+      const isReminderSource =
+         source === "push_notification" ||
+         source === "email_reminder" ||
+         utmMedium === "push" ||
+         utmMedium === "email" ||
+         url.searchParams.get("notification") === "true";
+      return isReminderSource;
    } catch {
       return false;
    }

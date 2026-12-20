@@ -24,6 +24,7 @@ export interface ChallengeFormSettings {
     handicapEnforced: boolean;
     isShapeshifter: boolean;
     disableHints: boolean;
+    disableWordLookup?: boolean;
     isBotMarathon: boolean;
     isEditing: boolean;
     errorCount: number;
@@ -145,6 +146,9 @@ export const CreateSummaryStep = memo(({ settings, onBack, onConfirm, loading }:
                 )}
                 {s.disableHints && (
                     <SummaryRow icon={<Eye size={14} />} label="Hints" value="Disabled" />
+                )}
+                {s.disableWordLookup && (
+                    <SummaryRow icon={<Eye size={14} />} label="Word Lookup" value="Disabled" />
                 )}
             </div>
 

@@ -13,6 +13,7 @@ const NotificationModal = safeLazy(() => import('../notifications/NotificationMo
 const AuthModal = safeLazy(() => import('../AuthModal').then(m => ({ default: m.AuthModal })));
 const UserProfileModal = safeLazy(() => import('../UserProfileModal').then(m => ({ default: m.UserProfileModal })));
 const PreviousWordsModal = safeLazy(() => import('../tools/PreviousWordsModal').then(m => ({ default: m.PreviousWordsModal })));
+const WordLookupModal = safeLazy(() => import('../tools/WordLookupModal').then(m => ({ default: m.WordLookupModal })));
 
 import { useAnnouncements } from '../../hooks/useAnnouncements';
 import { usePollAnnouncements } from '../../hooks/usePollAnnouncements';
@@ -29,6 +30,7 @@ interface ModalsManagerProps {
         isNotificationsOpen: boolean;
         isAuthOpen: boolean;
         isPreviousWordsOpen?: boolean;
+        isWordLookupOpen?: boolean;
     };
     actions: {
         setSettingsOpen: (open: boolean) => void;
@@ -38,6 +40,8 @@ interface ModalsManagerProps {
         setNotificationsOpen: (open: boolean) => void;
         setAuthOpen: (open: boolean) => void;
         setPreviousWordsOpen?: (open: boolean) => void;
+        setWordLookupOpen?: (open: boolean) => void;
+        onSelectLookupWord?: (word: string) => void;
     };
     gameContext: {
         isGameOver: boolean;
@@ -79,6 +83,7 @@ export const ModalsManager = ({
     useEffect(() => {
         if (modals.isSettingsOpen) setActiveSection('settings-modal');
         else if (modals.isInfoOpen) setActiveSection('info-modal');
+        else if (modals.isWordLookupOpen) setActiveSection('word-lookup-modal');
         else if (modals.isPreviousWordsOpen) setActiveSection('previous-words-modal');
         else if (modals.isStatsOpen) setActiveSection('stats-modal');
         else if (modals.isChallengeOpen) setActiveSection('challenge-modal');
@@ -95,6 +100,7 @@ export const ModalsManager = ({
     }, [
         modals.isSettingsOpen,
         modals.isInfoOpen,
+        modals.isWordLookupOpen,
         modals.isPreviousWordsOpen,
         modals.isStatsOpen,
         modals.isChallengeOpen,
@@ -116,6 +122,7 @@ export const ModalsManager = ({
             isPollAnnouncementOpen ||
             modals.isSettingsOpen ||
             modals.isInfoOpen ||
+            modals.isWordLookupOpen ||
             modals.isPreviousWordsOpen ||
             modals.isStatsOpen ||
             modals.isChallengeOpen ||
@@ -230,6 +237,22 @@ export const ModalsManager = ({
                     onClose={() => actions.setPreviousWordsOpen?.(false)}
                     isAuthenticated={!!gameContext.user}
                     gameDate={gameContext.date}
+                />
+            )}
+
+            {modals.isWordLookupOpen && actions.setWordLookupOpen && (
+                <WordLookupModal
+                    isOpen={modals.isWordLookupOpen}
+                    onClose={() => actions.setWordLookupOpen?.(false)}
+                    wordLength={gameContext.config?.length || 5}
+                    guesses={gameContext.guesses}
+                    hintRecord={gameContext.hintRecord}
+                    onSelectWord={actions.onSelectLookupWord}
+                    onOpenPreviousWords={
+                        actions.setPreviousWordsOpen
+                            ? () => actions.setPreviousWordsOpen?.(true)
+                            : undefined
+                    }
                 />
             )}
 

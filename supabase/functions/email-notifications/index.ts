@@ -2,6 +2,10 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
 import formatUsername from "../_shared/formatUsername.ts";
 import { runOtdbCurationInBackground } from "../_shared/otdbCurator.ts";
+import {
+   FALLBACK_STARTERS_BY_LENGTH,
+   getTodayDailyWordLength,
+} from "../_shared/dailyWordLength.ts";
 
 // Scheduled (cron) actions that also kick off background trivia curation
 const CURATION_PIGGYBACK_ACTIONS = new Set([
@@ -240,6 +244,66 @@ const renderTileRow = (letters: string[], bgs: string[]) => `
    </div>
 `;
 
+const getLagosTodayStr = (): string =>
+   new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Africa/Lagos",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+   }).format(new Date());
+
+const fetchTodayStartersForEmail = async (
+   supabase: any,
+   wordLength: number,
+   todayDate: string,
+): Promise<string[]> => {
+   const fallback = FALLBACK_STARTERS_BY_LENGTH[wordLength] || ["RAISE", "SLATE", "CRATE"];
+   try {
+      const { data, error } = await supabase.rpc("get_popular_starters_by_length", {
+         p_word_length: wordLength,
+         p_today_date: todayDate,
+         p_lookback_days: 60,
+         p_min_uses: 8,
+         p_limit: 3,
+      });
+      if (!error && Array.isArray(data) && data.length > 0) {
+         const words = data
+            .map((r: any) => (typeof r?.word === "string" ? r.word.toUpperCase() : ""))
+            .filter((w: string) => w.length === wordLength);
+         const merged = [...words];
+         for (const fb of fallback) {
+            if (merged.length >= 3) break;
+            if (!merged.includes(fb)) merged.push(fb);
+         }
+         return merged.slice(0, 3);
+      }
+   } catch {
+      // Fallback gracefully
+   }
+   return fallback.slice(0, 3);
+};
+
+const renderStarterChipsHtml = (starters: string[], campaign: string): string => {
+   if (!starters || starters.length === 0) return "";
+   const chips = starters
+      .map(
+         (word) => `
+         <a href="${APP_URL}/?open=play&starter=${encodeURIComponent(word)}&source=email_reminder&campaign=${encodeURIComponent(campaign)}"
+            style="display: inline-block; margin: 4px; padding: 9px 14px; background-color: #18181b; color: #ffffff !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-decoration: none; border-radius: 10px;">
+            ${word}
+         </a>`,
+      )
+      .join("");
+   return `
+      <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(0,0,0,0.08);">
+         <div style="font-size: 11px; font-weight: 700; color: #71717a; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 8px;">
+            Tap a starter to jump straight in
+         </div>
+         <div>${chips}</div>
+      </div>
+   `;
+};
+
 // Clean Duolingo-style action card wrapper supporting playful color themes
 const getDuolingoCardHtml = (
    username: string,
@@ -256,11 +320,13 @@ const getDuolingoCardHtml = (
       punchline: string;
       innerCardHtml: string;
       ctaText: string;
+      ctaUrl?: string;
       footerNote?: string;
    },
 ) => {
    const formattedName = formatUsername(username);
    const unsubscribeUrl = `${APP_URL}/unsubscribe?user_id=${userId}`;
+   const resolvedCtaUrl = opts.ctaUrl || `${APP_URL}/?open=play&source=email_reminder`;
 
    return `
    <!DOCTYPE html>
@@ -384,7 +450,7 @@ const getDuolingoCardHtml = (
            </div>
 
            <div style="margin: 26px 0 8px 0;">
-             <a href="${APP_URL}" class="btn-cta">${opts.ctaText} →</a>
+             <a href="${resolvedCtaUrl}" class="btn-cta">${opts.ctaText} →</a>
            </div>
 
            ${opts.footerNote ? `<div style="font-size: 12px; font-weight: 600; color: #71717a; margin-top: 12px;">${opts.footerNote}</div>` : ""}
@@ -403,17 +469,51 @@ const getDuolingoCardHtml = (
    `;
 };
 
-// 1. Morning Skipped Day Reminder - 4 Random Duolingo-style variants
+// 1. Morning Skipped Day Reminder - Dynamic Duolingo-style variants
 const getMorningSkippedReminderTemplate = (
    username: string,
    userId: string,
+   wordLength: number,
+   starters: string[],
+   isFrozen = false,
+   currentStreak = 0,
 ): DynamicEmailTemplate => {
    const formattedName = formatUsername(username);
+   const ctaUrl = `${APP_URL}/?open=play&source=email_reminder&campaign=morning_skipped`;
+   const starterBlock = renderStarterChipsHtml(starters, "morning_skipped");
+
+   if (isFrozen && currentStreak > 0) {
+      return {
+         subject: `❄️ Streak Freeze saved your ${currentStreak}-day streak, ${formattedName}`,
+         html: getDuolingoCardHtml(username, userId, {
+            accentColor: "#0284c7",
+            accentBg: "#f0f9ff",
+            accentBorder: "#bae6fd",
+            btnBg: "#0284c7",
+            badge: "STREAK FROZEN",
+            badgeEmoji: "❄️",
+            title: `Save Your ${currentStreak}-Day Streak Today`,
+            punchline: `Your Streak Freeze covered yesterday's miss. Solve today's ${wordLength}-letter word to keep your streak alive.`,
+            innerCardHtml: `
+               <p style="margin: 0 0 8px 0; font-size: 15px; color: #0c4a6e; font-weight: 800;">
+                  Today's puzzle is ${wordLength} letters.
+               </p>
+               <p style="margin: 0; font-size: 13px; color: #0369a1; line-height: 1.5;">
+                  One win before midnight keeps your ${currentStreak}-day streak intact.
+               </p>
+               ${starterBlock}
+            `,
+            ctaText: "Keep My Streak",
+            ctaUrl,
+            footerNote: "❄️ Streak Freeze lasts 1 missed day",
+         }),
+      };
+   }
 
    const templates: DynamicEmailTemplate[] = [
-      // Style 1: Playful Guilt / Duolingo Owl Sassy Tone
+      // Style 1: Playful Guilt / Duolingo Sassy Tone
       {
-         subject: `👀 ${formattedName}, these words aren't going to guess themselves...`,
+         subject: `👀 ${formattedName}, today's ${wordLength}-letter word won't guess itself...`,
          html: getDuolingoCardHtml(username, userId, {
             accentColor: "#ea580c",
             accentBg: "#fff7ed",
@@ -422,7 +522,7 @@ const getMorningSkippedReminderTemplate = (
             badge: "DAILY HABIT CHECK",
             badgeEmoji: "🦉",
             title: "Did you forget about us yesterday?",
-            punchline: "Your brain cells called. They miss the green tiles.",
+            punchline: `Your brain cells called. Today's ${wordLength}-letter puzzle is ready.`,
             innerCardHtml: `
                <p style="margin: 0 0 12px 0; font-size: 14px; color: #7c2d12; font-weight: 700;">
                   Yesterday's puzzle slipped past, but today is wide open!
@@ -434,15 +534,17 @@ const getMorningSkippedReminderTemplate = (
                <p style="margin: 12px 0 0 0; font-size: 13px; color: #9a3412;">
                   Takes under 3 minutes. Shake off the cobwebs before lunch!
                </p>
+               ${starterBlock}
             `,
             ctaText: "Play Today's Puzzle",
+            ctaUrl,
             footerNote: "☕ Pairs great with your morning coffee",
          }),
       },
 
       // Style 2: High Energy / Comeback Hype
       {
-         subject: `🔥 Ready for a comeback, ${formattedName}? Today's puzzle is live!`,
+         subject: `🔥 Ready for a comeback, ${formattedName}? Today's ${wordLength}-letter word is live!`,
          html: getDuolingoCardHtml(username, userId, {
             accentColor: "#16a34a",
             accentBg: "#f0fdf4",
@@ -455,20 +557,22 @@ const getMorningSkippedReminderTemplate = (
             innerCardHtml: `
                <div style="font-size: 32px; margin-bottom: 8px;">🎯</div>
                <p style="margin: 0 0 8px 0; font-size: 15px; color: #166534; font-weight: 800;">
-                  Fresh daily secret word waiting for you right now.
+                  Today's ${wordLength}-letter secret word is waiting right now.
                </p>
                <p style="margin: 0; font-size: 13px; color: #15803d; line-height: 1.5;">
-                  Choose 4, 5, 6, or 7 letters and crack it in 6 tries. The leaderboard is moving fast!
+                  Crack it in 6 tries — the daily leaderboard is already moving!
                </p>
+               ${starterBlock}
             `,
             ctaText: "Start My Comeback",
+            ctaUrl,
             footerNote: "⚡ 6 guesses • Infinite satisfaction",
          }),
       },
 
       // Style 3: Brain Gym / Mental Fitness Push
       {
-         subject: `🧠 3-minute morning brain workout for ${formattedName}`,
+         subject: `🧠 3-minute ${wordLength}-letter workout for ${formattedName}`,
          html: getDuolingoCardHtml(username, userId, {
             accentColor: "#4f46e5",
             accentBg: "#eef2ff",
@@ -477,26 +581,25 @@ const getMorningSkippedReminderTemplate = (
             badge: "DAILY MENTAL GYM",
             badgeEmoji: "🧠",
             title: "Warm Up Your Brain Today",
-            punchline: "Crosswords are too long. Variant takes 3 minutes and wakes up your linguistic cortex.",
+            punchline: `Crosswords are too long. Today's ${wordLength}-letter Variant takes 3 minutes.`,
             innerCardHtml: `
                <p style="margin: 0 0 10px 0; font-size: 14px; color: #3730a3; font-weight: 700;">
-                  TODAY'S WORKOUT TARGET:
+                  TODAY'S WORKOUT TARGET: ${wordLength} LETTERS
                </p>
                <div style="margin: 8px 0;">
                   ${renderTileRow(["S", "O", "L", "V", "E"], ["#538d4e", "#538d4e", "#538d4e", "#538d4e", "#538d4e"])}
                </div>
-               <p style="margin: 10px 0 0 0; font-size: 13px; color: #4338ca;">
-                  Solve today's puzzle to restart your momentum and stay ahead of the pack.
-               </p>
+               ${starterBlock}
             `,
             ctaText: "Claim My 3-Min Workout",
+            ctaUrl,
             footerNote: "✨ Better than scrolling social media",
          }),
       },
 
       // Style 4: Classic Clean Editorial with a Playful Punch
       {
-         subject: `📰 Today's secret word is waiting for you, ${formattedName}`,
+         subject: `📰 Today's ${wordLength}-letter word is waiting for you, ${formattedName}`,
          html: getDuolingoCardHtml(username, userId, {
             accentColor: "#0891b2",
             accentBg: "#ecfeff",
@@ -505,16 +608,18 @@ const getMorningSkippedReminderTemplate = (
             badge: "TODAY'S EDITION",
             badgeEmoji: "🗞️",
             title: "A Brand New Puzzle is In Print",
-            punchline: "Yesterday is in the past. Today's word has stumped quite a few players already.",
+            punchline: `Yesterday is in the past. Today's ${wordLength}-letter word is live now.`,
             innerCardHtml: `
                <p style="margin: 0 0 8px 0; font-size: 14px; color: #155e75; font-weight: 700;">
                   Can you guess it in fewer than 4 attempts?
                </p>
                <p style="margin: 0; font-size: 13px; color: #0e7490; line-height: 1.5;">
-                  Log your score, earn points for the weekly trophy, and prove your vocabulary reigns supreme.
+                  Log your score, earn points for the weekly trophy, and stay on the board.
                </p>
+               ${starterBlock}
             `,
             ctaText: "Solve Today's Edition",
+            ctaUrl,
             footerNote: "🏆 Weekly awards are distributed every Monday",
          }),
       },
@@ -527,8 +632,12 @@ const getMorningSkippedReminderTemplate = (
 const getInactiveReminderTemplate = (
    username: string,
    userId: string,
+   wordLength: number,
+   starters: string[],
 ): DynamicEmailTemplate => {
    const formattedName = formatUsername(username);
+   const ctaUrl = `${APP_URL}/?open=play&source=email_reminder&campaign=inactive_3d`;
+   const starterBlock = renderStarterChipsHtml(starters, "inactive_3d");
 
    const templates: DynamicEmailTemplate[] = [
       // Style 1: Playful Guilt / Missing You
@@ -542,7 +651,7 @@ const getInactiveReminderTemplate = (
             badge: "WE MISS YOU",
             badgeEmoji: "💔",
             title: "Don't Leave Us on Read!",
-            punchline: "It's been 3 days since your last solve. The word tiles are getting lonely.",
+            punchline: `It's been 3 days since your last solve. Today's ${wordLength}-letter tiles are waiting.`,
             innerCardHtml: `
                <div style="font-size: 32px; margin-bottom: 6px;">🥺</div>
                <p style="margin: 0 0 8px 0; font-size: 15px; color: #9d174d; font-weight: 800;">
@@ -551,8 +660,10 @@ const getInactiveReminderTemplate = (
                <p style="margin: 0; font-size: 13px; color: #be185d; line-height: 1.5;">
                   Your weekly leaderboard position is slipping, but one quick win puts you right back in contention.
                </p>
+               ${starterBlock}
             `,
             ctaText: "Reclaim My Spot",
+            ctaUrl,
             footerNote: "⏱️ Only 3 minutes to play",
          }),
       },
@@ -571,23 +682,22 @@ const getInactiveReminderTemplate = (
             punchline: "A few days of rest and suddenly your rivals are climbing the ranks.",
             innerCardHtml: `
                <p style="margin: 0 0 10px 0; font-size: 14px; color: #6b21a8; font-weight: 700;">
-                  Today is Monday — the new weekly tournament just kicked off!
+                  The new weekly tournament just kicked off with a ${wordLength}-letter word!
                </p>
                <div style="margin: 8px 0;">
                   ${renderTileRow(["F", "I", "G", "H", "T"], ["#b59f3b", "#538d4e", "#e4e4e7", "#538d4e", "#538d4e"])}
                </div>
-               <p style="margin: 10px 0 0 0; font-size: 13px; color: #7e22ce;">
-                  Score high today to get on the podium before the week gets crowded.
-               </p>
+               ${starterBlock}
             `,
             ctaText: "Defend My Rank",
+            ctaUrl,
             footerNote: "🥇 Weekly champions receive profile badges",
          }),
       },
 
       // Style 3: Clean Duolingo Encouragement
       {
-         subject: `✨ Ready for a fresh start, ${formattedName}? Today's puzzle is waiting`,
+         subject: `✨ Ready for a fresh start, ${formattedName}? Today's ${wordLength}-letter word is live`,
          html: getDuolingoCardHtml(username, userId, {
             accentColor: "#059669",
             accentBg: "#ecfdf5",
@@ -596,16 +706,18 @@ const getInactiveReminderTemplate = (
             badge: "FRESH START",
             badgeEmoji: "🌱",
             title: "Small Habits Build Big Brains",
-            punchline: "Life gets busy, we get it! But keeping your mind sharp only takes 180 seconds.",
+            punchline: "Life gets busy, we get it! Keeping your mind sharp only takes 180 seconds.",
             innerCardHtml: `
                <p style="margin: 0 0 8px 0; font-size: 15px; color: #065f46; font-weight: 800;">
-                  Zero stress. Just you and a 5-letter puzzle.
+                  Zero stress. Just you and today's ${wordLength}-letter puzzle.
                </p>
                <p style="margin: 0; font-size: 13px; color: #047857; line-height: 1.5;">
                   Grab a cup of something hot, sit back, and enjoy today's challenge.
                </p>
+               ${starterBlock}
             `,
             ctaText: "Jump Back In",
+            ctaUrl,
             footerNote: "🎮 Free to play • No downloads needed",
          }),
       },
@@ -614,16 +726,95 @@ const getInactiveReminderTemplate = (
    return getRandomItem(templates);
 };
 
-// 3. Evening Streak Warning - 4 Dramatic Duolingo-style variants
+// 3. Evening Reminder — tailored to Mid-Game Unfinished, Frozen Streak, or Active Streak
 const getEveningStreakWarningTemplate = (
    username: string,
    userId: string,
    currentStreak: number,
+   wordLength: number,
+   starters: string[],
+   opts?: {
+      todayStatus?: string;
+      todayAttempts?: number;
+      todayGreens?: number;
+      todayYellows?: number;
+      isFrozen?: boolean;
+   },
 ): DynamicEmailTemplate => {
    const formattedName = formatUsername(username);
+   const ctaUrl = `${APP_URL}/?open=play&source=email_reminder&campaign=evening_rescue`;
+
+   // Dedicated Mid-Game Unfinished Rescue Card
+   if (opts?.todayStatus === "playing") {
+      const triesLeft = Math.max(1, 6 - (opts.todayAttempts || 0));
+      const greens = opts.todayGreens || 0;
+      const yellows = opts.todayYellows || 0;
+      const clueLine =
+         greens > 0
+            ? `You already locked in <strong>${greens} green${greens > 1 ? "s" : ""}</strong>${yellows > 0 ? ` and ${yellows} yellow${yellows > 1 ? "s" : ""}` : ""} — ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`
+            : yellows > 0
+              ? `You already uncovered <strong>${yellows} letter${yellows > 1 ? "s" : ""}</strong> — ${triesLeft} ${triesLeft === 1 ? "try" : "tries"} left.`
+              : `Your board is saved with <strong>${triesLeft} ${triesLeft === 1 ? "try" : "tries"}</strong> left.`;
+
+      return {
+         subject: `🏁 Finish today's ${wordLength}-letter board before midnight, ${formattedName}`,
+         html: getDuolingoCardHtml(username, userId, {
+            accentColor: "#059669",
+            accentBg: "#ecfdf5",
+            accentBorder: "#a7f3d0",
+            btnBg: "#059669",
+            badge: "IN-PROGRESS BOARD",
+            badgeEmoji: "🧩",
+            title: "Finish What You Started",
+            punchline: `You began today's ${wordLength}-letter puzzle earlier — don't leave it unfinished at midnight.`,
+            innerCardHtml: `
+               <p style="margin: 0 0 10px 0; font-size: 15px; color: #065f46; font-weight: 700;">
+                  ${clueLine}
+               </p>
+               <p style="margin: 0; font-size: 13px; color: #047857; line-height: 1.5;">
+                  Stuck? Try the new <strong>Word Lookup</strong> icon above your grid for inspiration.
+               </p>
+            `,
+            ctaText: "Resume My Board",
+            ctaUrl,
+            footerNote: "⏰ Unfinished boards lock at midnight",
+         }),
+      };
+   }
+
+   const starterBlock = renderStarterChipsHtml(starters, "evening_rescue");
+
+   // Dedicated Frozen Streak Last-Chance Card
+   if (opts?.isFrozen && currentStreak > 0) {
+      return {
+         subject: `❄️ Last chance! Save your frozen ${currentStreak}-day streak tonight, ${formattedName}`,
+         html: getDuolingoCardHtml(username, userId, {
+            accentColor: "#0284c7",
+            accentBg: "#f0f9ff",
+            accentBorder: "#bae6fd",
+            btnBg: "#0284c7",
+            badge: "STREAK FREEZE EXPIRES TONIGHT",
+            badgeEmoji: "❄️",
+            title: `Don't Let ${currentStreak} Days Slip Away`,
+            punchline: `Streak Freeze protected you yesterday, but tonight at midnight it expires unless you win today's ${wordLength}-letter puzzle.`,
+            innerCardHtml: `
+               <div style="font-size: 38px; font-weight: 900; color: #0284c7; margin: 4px 0;">
+                  ❄️ ${currentStreak} DAYS
+               </div>
+               <p style="margin: 6px 0 0 0; font-size: 14px; color: #0c4a6e;">
+                  Solve today's ${wordLength}-letter word to keep your streak alive!
+               </p>
+               ${starterBlock}
+            `,
+            ctaText: "Save My Streak",
+            ctaUrl,
+            footerNote: "❄️ Last night of your Streak Freeze",
+         }),
+      };
+   }
 
    const templates: DynamicEmailTemplate[] = [
-      // Style 1: Urgent Duolingo Owl Sassy Alarm
+      // Style 1: Urgent Duolingo Alarm
       {
          subject: `🚨 ${formattedName}! Don't let your ${currentStreak}-day streak die tonight!`,
          html: getDuolingoCardHtml(username, userId, {
@@ -631,29 +822,28 @@ const getEveningStreakWarningTemplate = (
             accentBg: "#fef2f2",
             accentBorder: "#fecaca",
             btnBg: "#dc2626",
-            badge: "CRITICAL STREAK ALERT",
+            badge: "STREAK ALERT",
             badgeEmoji: "🚨",
             title: "DON'T LET IT RESET TO ZERO!",
-            punchline: `You worked hard for that <strong>${currentStreak}-day winning streak</strong>. If you don't play before midnight, it's gone forever.`,
+            punchline: `You built a <strong>${currentStreak}-day streak</strong>. Solve today's ${wordLength}-letter word before midnight to keep it rolling.`,
             innerCardHtml: `
-               <div style="font-size: 42px; font-weight: 900; color: #dc2626; margin: 4px 0;">
-                  🔥 ${currentStreak} DAYS 🔥
+               <div style="font-size: 40px; font-weight: 900; color: #dc2626; margin: 4px 0;">
+                  🔥 ${currentStreak} DAYS
                </div>
-               <div style="font-size: 13px; font-weight: 800; color: #991b1b; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px;">
-                  AT RISK RIGHT NOW
-               </div>
-               <p style="margin: 0; font-size: 14px; color: #7f1d1d; line-height: 1.5;">
-                  It takes <strong>less than 3 minutes</strong>. Solve today's word before the clock strikes 12 and keep your crown!
+               <p style="margin: 6px 0 0 0; font-size: 14px; color: #7f1d1d; line-height: 1.5;">
+                  Takes under 3 minutes — jump in with a top starter below.
                </p>
+               ${starterBlock}
             `,
             ctaText: "Save My Streak",
+            ctaUrl,
             footerNote: "⏰ Resets at midnight Africa/Lagos time",
          }),
       },
 
       // Style 2: Dramatic Heartbreak / Personified Streak
       {
-         subject: `💔 Your ${currentStreak}-day streak is about to vanish, ${formattedName}`,
+         subject: `💔 Your ${currentStreak}-day streak is on the line, ${formattedName}`,
          html: getDuolingoCardHtml(username, userId, {
             accentColor: "#d97706",
             accentBg: "#fffbeb",
@@ -662,20 +852,19 @@ const getEveningStreakWarningTemplate = (
             badge: "STREAK COUNTDOWN",
             badgeEmoji: "⏳",
             title: "Your Streak Needs You!",
-            punchline: `A ${currentStreak}-day streak is rare — fewer than 5% of players ever reach it.`,
+            punchline: `A ${currentStreak}-day streak is rare — don't miss today's ${wordLength}-letter puzzle.`,
             innerCardHtml: `
                <p style="margin: 0 0 10px 0; font-size: 15px; color: #92400e; font-weight: 800;">
-                  Don't throw away ${currentStreak} days of perfection!
+                  Keep ${currentStreak} days of momentum alive!
                </p>
                <div style="margin: 10px 0;">
                   ${renderTileRow(["S", "A", "V", "E", "D"], ["#538d4e", "#538d4e", "#538d4e", "#538d4e", "#538d4e"])}
                </div>
-               <p style="margin: 10px 0 0 0; font-size: 13px; color: #b45309;">
-                  One quick solve right now preserves your streak history and profile brag rights.
-               </p>
+               ${starterBlock}
             `,
             ctaText: "Keep Streak Alive",
-            footerNote: "🔥 It's waiting for you right now",
+            ctaUrl,
+            footerNote: "🔥 Waiting for you right now",
          }),
       },
 
@@ -690,17 +879,15 @@ const getEveningStreakWarningTemplate = (
             badge: "NIGHT CALL",
             badgeEmoji: "🌙",
             title: "A Quick Solve Before Bed?",
-            punchline: `Only a few hours remain before today's puzzle locks and your <strong>${currentStreak}-day streak</strong> expires.`,
+            punchline: `Only a few hours remain to solve today's ${wordLength}-letter word and extend your <strong>${currentStreak}-day streak</strong>.`,
             innerCardHtml: `
-               <div style="font-size: 34px; margin-bottom: 6px;">🛌 ➡️ 🏆</div>
                <p style="margin: 0 0 8px 0; font-size: 15px; color: #991b1b; font-weight: 800;">
                   Solve it before you sleep.
                </p>
-               <p style="margin: 0; font-size: 13px; color: #7f1d1d; line-height: 1.5;">
-                  Nothing sleeps better than the peaceful satisfaction of an all-green word row.
-               </p>
+               ${starterBlock}
             `,
             ctaText: "Play Before Midnight",
+            ctaUrl,
             footerNote: "🌙 Sweet dreams guaranteed with a win",
          }),
       },
@@ -716,17 +903,16 @@ const getEveningStreakWarningTemplate = (
             badge: "STREAK DEFENSE",
             badgeEmoji: "🛡️",
             title: "Your Streak is on the Line!",
-            punchline: `Day ${currentStreak} was won. Day ${currentStreak + 1} is waiting. Will you answer the call?`,
+            punchline: `Day ${currentStreak} was won. Today's ${wordLength}-letter word is waiting.`,
             innerCardHtml: `
                <div style="background: #18181b; border-radius: 10px; padding: 14px; margin: 8px 0; color: #ffffff;">
-                  <span style="font-size: 11px; text-transform: uppercase; color: #a1a1aa; font-weight: 800; letter-spacing: 0.1em; display: block; margin-bottom: 4px;">Streak Multiplier</span>
+                  <span style="font-size: 11px; text-transform: uppercase; color: #a1a1aa; font-weight: 800; letter-spacing: 0.1em; display: block; margin-bottom: 4px;">Next Milestone</span>
                   <span style="font-size: 28px; font-weight: 900; color: #fbbf24;">${currentStreak} ➡️ ${currentStreak + 1}</span>
                </div>
-               <p style="margin: 10px 0 0 0; font-size: 13px; color: #9a3412; font-weight: 600;">
-                  Lock in today's victory before the midnight refresh.
-               </p>
+               ${starterBlock}
             `,
             ctaText: "Lock in Day " + (currentStreak + 1),
+            ctaUrl,
             footerNote: "⚡ Your streak is your legend",
          }),
       },
@@ -1144,6 +1330,11 @@ serve(async (req) => {
       // ACTION: MORNING REMINDERS
       if (action === "morning-reminders") {
          log(`Starting action morning-reminders`);
+         const todayDateStr = getLagosTodayStr();
+         const todayWordLength = getTodayDailyWordLength(todayDateStr);
+         const todayStarters = await fetchTodayStartersForEmail(supabase, todayWordLength, todayDateStr);
+         log(`Today (${todayDateStr}): ${todayWordLength}L, starters=[${todayStarters.join(", ")}]`);
+
          log(`Fetching skipped day recipients from DB...`);
          const { data: skippedRecipients, error: skippedErr } =
             await supabase.rpc("get_skipped_day_recipients");
@@ -1178,10 +1369,13 @@ serve(async (req) => {
 
          if (skippedRecipients && skippedRecipients.length > 0) {
             for (const recipient of skippedRecipients) {
-               // Select a random catchy Duolingo-style morning reminder
                const dynamicEmail = getMorningSkippedReminderTemplate(
                   recipient.username,
                   recipient.user_id,
+                  todayWordLength,
+                  todayStarters,
+                  Boolean(recipient.is_frozen),
+                  recipient.current_streak || 0,
                );
 
                log(`Attempting to send morning email to ${recipient.email} (Subject: ${dynamicEmail.subject})...`);
@@ -1199,10 +1393,11 @@ serve(async (req) => {
 
          if (inactiveRecipients.length > 0) {
             for (const recipient of inactiveRecipients) {
-               // Select a random catchy Duolingo-style inactive reminder
                const dynamicEmail = getInactiveReminderTemplate(
                   recipient.username,
                   recipient.user_id,
+                  todayWordLength,
+                  todayStarters,
                );
 
                log(`Attempting to send inactive reminder to ${recipient.email} (Subject: ${dynamicEmail.subject})...`);
@@ -1254,9 +1449,14 @@ serve(async (req) => {
          );
       }
 
-      // ACTION: EVENING REMINDERS (Streak Warnings)
+      // ACTION: EVENING REMINDERS (Streak Warnings & Unfinished Boards)
       if (action === "evening-reminders") {
          log(`Starting action evening-reminders`);
+         const todayDateStr = getLagosTodayStr();
+         const todayWordLength = getTodayDailyWordLength(todayDateStr);
+         const todayStarters = await fetchTodayStartersForEmail(supabase, todayWordLength, todayDateStr);
+         log(`Today (${todayDateStr}): ${todayWordLength}L, starters=[${todayStarters.join(", ")}]`);
+
          const { data: recipients, error: err } = await supabase.rpc(
             "get_streak_warning_recipients",
          );
@@ -1264,14 +1464,22 @@ serve(async (req) => {
             log(`Error fetching streak warning recipients: ${err.message}`);
             throw err;
          }
-         log(`Found ${recipients?.length || 0} streak warning recipients.`);
+         log(`Found ${recipients?.length || 0} evening reminder recipients.`);
          if (recipients && recipients.length > 0) {
             for (const recipient of recipients) {
-               // Select a random catchy Duolingo-style evening streak warning
                const dynamicEmail = getEveningStreakWarningTemplate(
                   recipient.username,
                   recipient.user_id,
                   recipient.current_streak || 1,
+                  todayWordLength,
+                  todayStarters,
+                  {
+                     todayStatus: recipient.today_status,
+                     todayAttempts: recipient.today_attempts,
+                     todayGreens: recipient.today_greens,
+                     todayYellows: recipient.today_yellows,
+                     isFrozen: Boolean(recipient.is_frozen),
+                  },
                );
 
                log(`Attempting to send streak warning to ${recipient.email} (Subject: ${dynamicEmail.subject})...`);

@@ -42,7 +42,7 @@ export const AppHeader = ({
     onReset,
     // onShare,
     onRetrySync,
-    // isGameOver,
+    isGameOver,
     syncStatus,
     isMonday = false,
     hideGameplayActions = false
@@ -129,9 +129,11 @@ export const AppHeader = ({
 
                         {user && <NotificationBell />}
 
-                        <button onClick={onOpenInfo} className="text-white hover:text-white transition-colors p-1.5 shrink-0 cursor-pointer" title="Rules & How to Play">
-                            <HelpCircle size={ICON_SIZE} />
-                        </button>
+                        {(hideGameplayActions || isGameOver) && (
+                            <button onClick={onOpenInfo} className="text-white hover:text-white transition-colors p-1.5 shrink-0 cursor-pointer" title="Rules & How to Play">
+                                <HelpCircle size={ICON_SIZE} />
+                            </button>
+                        )}
 
                         <button onClick={onOpenSettings} className="text-white hover:text-white transition-colors p-1.5 shrink-0 cursor-pointer" title="Settings">
                             <SettingsIcon size={ICON_SIZE} />

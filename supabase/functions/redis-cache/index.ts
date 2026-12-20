@@ -14,7 +14,7 @@ serve(async (req) => {
 
   try {
     const body = await req.json();
-    const { action, timeframe, userId, key, date, challengeId, ignoreCache } = body;
+    const { action, timeframe, userId, key, date, challengeId, ignoreCache, wordLength } = body;
 
     const upstashUrl = Deno.env.get("UPSTASH_REDIS_REST_URL");
     const upstashToken = Deno.env.get("UPSTASH_REDIS_REST_TOKEN");
@@ -357,6 +357,51 @@ serve(async (req) => {
       }
 
       return new Response(JSON.stringify({ data: challenge, cached: false }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "get-popular-starters") {
+      const parsedLen = Number(wordLength);
+      if (!Number.isInteger(parsedLen) || parsedLen < 3 || parsedLen > 10) {
+        return new Response(JSON.stringify({ error: "valid wordLength (3-10) is required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const lagosToday = getLagosDate(date || null, 0);
+      const cacheKey = `popular_starters:${lagosToday}:${parsedLen}`;
+
+      if (!ignoreCache) {
+        const cached = await runRedisCommand(["GET", cacheKey]);
+        if (cached && cached.result) {
+          return new Response(JSON.stringify({ data: JSON.parse(cached.result), cached: true }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+      }
+
+      const { data: rows, error: rpcErr } = await supabaseClient.rpc("get_popular_starters_by_length", {
+        p_word_length: parsedLen,
+        p_today_date: lagosToday,
+        p_lookback_days: 60,
+        p_min_uses: 8,
+        p_limit: 3,
+      });
+
+      if (rpcErr) throw rpcErr;
+
+      const words = Array.isArray(rows)
+        ? rows
+            .map((r: { word?: string }) => (typeof r?.word === "string" ? r.word.toUpperCase() : ""))
+            .filter((w: string) => w.length === parsedLen)
+        : [];
+
+      // Cache for 12 hours (43200s); historical scores exclude today so key is stable all day
+      await runRedisCommand(["SET", cacheKey, JSON.stringify(words), "EX", 43200]);
+
+      return new Response(JSON.stringify({ data: words, cached: false }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }

@@ -1,9 +1,10 @@
 import React from 'react';
-import { Flame, Trophy } from 'lucide-react';
+import { Flame, Snowflake, Trophy } from 'lucide-react';
 
 export interface StreakCounterProps {
   currentStreak: number;
   maxStreak: number;
+  isFrozen?: boolean;
   size?: 'small' | 'big';
   onClick?: () => void;
   className?: string;
@@ -57,6 +58,7 @@ const getMilestoneData = (streak: number) => {
 export const StreakCounter: React.FC<StreakCounterProps> = ({
   currentStreak = 0,
   maxStreak = 0,
+  isFrozen = false,
   size = 'small',
   onClick,
   className = '',
@@ -75,13 +77,38 @@ export const StreakCounter: React.FC<StreakCounterProps> = ({
   };
 
   if (size === 'small') {
+    const frozenActive = isFrozen && currentStreak > 0;
     return (
       <button
+        type="button"
         onClick={handleClick}
-        className={`shrink-0 px-1.5 sm:px-2.5 py-1 text-[11px] sm:text-xs font-bold tracking-wide rounded-lg bg-amber-500 text-white border border-amber-500/25 transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 shadow-xs ${className}`}
-        title={`Current streak: ${currentStreak} days (Max: ${maxStreak})`}
+        className={`shrink-0 h-8 sm:h-9 px-2.5 text-xs font-semibold tabular-nums rounded-xl border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+          frozenActive
+            ? 'bg-sky-500/15 text-sky-300 border-sky-400/30 hover:bg-sky-500/20'
+            : currentStreak > 0
+              ? 'bg-amber-500/15 text-amber-300 border-amber-400/30 hover:bg-amber-500/20'
+              : 'bg-white/[0.06] text-white/60 border-white/[0.09] hover:bg-white/[0.1] hover:text-white/80'
+        } ${className}`}
+        title={
+          frozenActive
+            ? `Streak frozen at ${currentStreak} — win today to keep it`
+            : `Current streak: ${currentStreak} (Best: ${maxStreak})`
+        }
+        aria-label={
+          frozenActive
+            ? `Frozen streak ${currentStreak}`
+            : `Streak ${currentStreak}`
+        }
       >
-        <span>Streak {currentStreak} {currentStreak === 1 ? 'day' : 'days'}</span>
+        {frozenActive ? (
+          <Snowflake size={14} className="text-sky-300 shrink-0" />
+        ) : (
+          <Flame
+            size={14}
+            className={currentStreak > 0 ? 'text-amber-400 fill-amber-400/25 shrink-0' : 'text-white/40 shrink-0'}
+          />
+        )}
+        <span>{currentStreak}</span>
       </button>
     );
   }

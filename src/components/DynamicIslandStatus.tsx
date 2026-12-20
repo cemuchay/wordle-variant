@@ -507,7 +507,7 @@ export const DynamicIslandStatus = () => {
     const pillDimensions = getPillDimensions();
 
     return (
-        <div key={resumeKey} className="fixed left-1/2 -translate-x-1/2 pointer-events-none" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', zIndex: Z_INDEX.DYNAMIC_ISLAND }}>
+        <div key={resumeKey} className="fixed left-1/2 -translate-x-1/2 pointer-events-none lg:!top-[10px]" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', zIndex: Z_INDEX.DYNAMIC_ISLAND }}>
                 <motion.div
                     layout
                     initial={{ opacity: 0, scale: 0.9, y: -20 }}

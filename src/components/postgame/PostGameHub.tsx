@@ -1,7 +1,10 @@
-import React from "react";
+import React, { useState } from "react";
 import { motion } from "framer-motion";
+import { Bell, X } from "lucide-react";
 import type { GuessResult } from "../../types/game";
 import { useApp } from "../../context/AppContext";
+import { subscribeToPush } from "../../lib/pushService";
+import { safeLocalStorage } from "../../utils/storage";
 import { WordTriviaCard } from "./WordTriviaCard";
 import { ShareCard } from "./ShareCard";
 import { NextActionCard } from "./NextActionCard";
@@ -49,9 +52,42 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
   setIsChallengeOpen,
   hideShareCard = false,
 }) => {
-  const { stats, profile } = useApp();
+  const { stats, profile, triggerToast } = useApp();
   const isGuestMode = gameplayType === 'guest';
   const effectiveWordLength = word ? word.length : (guesses[0]?.length || 5);
+  const [pushDismissed, setPushDismissed] = useState(
+    () => safeLocalStorage.getItem("postgame_push_prompt_dismissed") === "true",
+  );
+  const [pushEnabled, setPushEnabled] = useState(false);
+
+  const canOfferPostWinPush =
+    !isGuestMode &&
+    Boolean(profile) &&
+    isWon &&
+    !pushDismissed &&
+    !pushEnabled &&
+    typeof window !== "undefined" &&
+    "Notification" in window &&
+    Notification.permission === "default";
+
+  const handleEnablePostWinPush = async () => {
+    try {
+      const sub = await subscribeToPush();
+      if (sub) {
+        setPushEnabled(true);
+        triggerToast?.("Daily reminders enabled.");
+      } else {
+        setPushDismissed(true);
+      }
+    } catch {
+      setPushDismissed(true);
+    }
+  };
+
+  const handleDismissPostWinPush = () => {
+    safeLocalStorage.setItem("postgame_push_prompt_dismissed", "true");
+    setPushDismissed(true);
+  };
 
   const handleReturnHome = () => {
     if (onClose) {
@@ -95,6 +131,37 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
           />
         )}
       </div>
+
+      {/* Peak-Joy Streak Reminder Opt-In (Post-Win Only) */}
+      {canOfferPostWinPush && (
+        <div className="w-full rounded-2xl bg-white/[0.045] border border-white/[0.09] px-3.5 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-400/25 text-amber-300 flex items-center justify-center shrink-0">
+              <Bell size={15} />
+            </div>
+            <p className="text-xs text-white/80 font-medium leading-snug truncate">
+              Get a gentle daily reminder to protect your streak?
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleEnablePostWinPush}
+              className="px-3 py-1.5 rounded-xl bg-white text-black text-[11px] font-semibold hover:bg-white/90 active:scale-95 transition-all cursor-pointer"
+            >
+              Enable
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissPostWinPush}
+              aria-label="Dismiss reminder prompt"
+              className="w-7 h-7 rounded-xl text-white/45 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Row 2: Secondary Game Loops & Launchpads (First on mobile for prominence) */}
       <div className="order-first md:order-none">

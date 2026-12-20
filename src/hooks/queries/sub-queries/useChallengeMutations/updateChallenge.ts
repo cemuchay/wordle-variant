@@ -35,6 +35,7 @@ const useUpdateChallenge = () => {
             marathonForceOrder,
             lifespanHours,
             disableHints,
+            disableWordLookup,
             isShapeshifter,
             is_shapeshifter,
             difficulty = "normal",
@@ -250,6 +251,10 @@ const useUpdateChallenge = () => {
                disableHints !== undefined
                   ? disableHints
                   : existing.disable_hints,
+            disable_word_lookup:
+               disableWordLookup !== undefined
+                  ? disableWordLookup
+                  : existing.disable_word_lookup,
             marathon_timers: marathonTimers,
             marathon_force_order: effectiveForceOrder,
             is_sentence: isSentences,

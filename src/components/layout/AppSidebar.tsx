@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
-import { ChevronRight, History, Swords, X } from "lucide-react";
+import { Archive, CalendarDays, ChevronRight, Gamepad2, History, Swords, X } from "lucide-react";
 import { useApp } from "../../context/AppContext";
 
 export interface AppSidebarProps {
@@ -84,6 +84,21 @@ export const AppSidebar = ({
     onClose();
     onOpenPreviousWords();
   }, [onClose, onOpenPreviousWords]);
+
+  const handleOpenArchive = useCallback(() => {
+    onClose();
+    window.dispatchEvent(new CustomEvent("open-free-play", { detail: { mode: "archive" } }));
+  }, [onClose]);
+
+  const handleOpenGuestGame = useCallback(() => {
+    onClose();
+    window.dispatchEvent(new CustomEvent("open-free-play", { detail: { mode: "guest" } }));
+  }, [onClose]);
+
+  const handleOpenDailyEvent = useCallback(() => {
+    onClose();
+    window.dispatchEvent(new CustomEvent("open-challenges"));
+  }, [onClose]);
 
   if (typeof document === "undefined") return null;
 
@@ -208,6 +223,71 @@ export const AppSidebar = ({
             </div>
 
             {/* Tools Section */}
+            <div className="space-y-2.5 mb-6 shrink-0">
+              <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-white/40 text-left">
+                Daily Modes
+              </p>
+
+              <div className="rounded-2xl bg-white/[0.045] border border-white/[0.08] overflow-hidden shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] divide-y divide-white/[0.06]">
+                <button
+                  type="button"
+                  onClick={handleOpenArchive}
+                  className="w-full px-3.5 py-3 flex items-center gap-3 hover:bg-white/[0.06] active:bg-white/[0.09] transition-colors duration-150 group cursor-pointer text-left"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 flex items-center justify-center shrink-0">
+                    <Archive size={16} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] font-semibold text-white tracking-[-0.01em] truncate">
+                      Archive
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={16}
+                    className="text-white/30 group-hover:text-white/70 group-hover:translate-x-0.5 transition-all duration-150 shrink-0"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenDailyEvent}
+                  className="w-full px-3.5 py-3 flex items-center gap-3 hover:bg-white/[0.06] active:bg-white/[0.09] transition-colors duration-150 group cursor-pointer text-left"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 flex items-center justify-center shrink-0">
+                    <CalendarDays size={16} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] font-semibold text-white tracking-[-0.01em] truncate">
+                      Daily Event
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={16}
+                    className="text-white/30 group-hover:text-white/70 group-hover:translate-x-0.5 transition-all duration-150 shrink-0"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleOpenGuestGame}
+                  className="w-full px-3.5 py-3 flex items-center gap-3 hover:bg-white/[0.06] active:bg-white/[0.09] transition-colors duration-150 group cursor-pointer text-left"
+                >
+                  <div className="w-8 h-8 rounded-xl bg-pink-500/15 border border-pink-400/25 text-pink-300 flex items-center justify-center shrink-0">
+                    <Gamepad2 size={16} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[13px] font-semibold text-white tracking-[-0.01em] truncate">
+                      Guest Daily
+                    </div>
+                  </div>
+                  <ChevronRight
+                    size={16}
+                    className="text-white/30 group-hover:text-white/70 group-hover:translate-x-0.5 transition-all duration-150 shrink-0"
+                  />
+                </button>
+              </div>
+            </div>
+
             <div className="space-y-2.5 shrink-0">
               <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-white/40 text-left">
                 Tools

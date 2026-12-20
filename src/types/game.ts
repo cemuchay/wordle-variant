@@ -11,6 +11,7 @@ export interface GameStats {
    gamesWon: number;
    currentStreak: number;
    maxStreak: number;
+   isFrozen?: boolean;
    guesses: Record<string, number>;
 }
 

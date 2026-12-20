@@ -41,6 +41,14 @@ interface MobileGameLayoutProps {
   onHint?: () => void;
   onToggleRules: () => void;
   onToggleBoardCollapse: () => void;
+  onOpenWordLookup?: () => void;
+  onPrefetchWordLookup?: () => void;
+  canShowWordLookup?: boolean;
+  shouldGlowLookup?: boolean;
+  canShowStartersToggle?: boolean;
+  isStartersVisible?: boolean;
+  onToggleStarters?: () => void;
+  emptyGridOverlay?: React.ReactNode;
   onNavigate?: (item: 'play' | 'chat' | 'leaderboard' | 'challenges' | 'wordup') => void;
   onOpenFreePlay?: (mode: 'guest' | 'archive') => void;
   onClose?: () => void;
@@ -86,6 +94,14 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
   onHint,
   onToggleRules,
   onToggleBoardCollapse,
+  onOpenWordLookup,
+  onPrefetchWordLookup,
+  canShowWordLookup,
+  shouldGlowLookup,
+  canShowStartersToggle,
+  isStartersVisible,
+  onToggleStarters,
+  emptyGridOverlay,
   onNavigate,
   onOpenFreePlay,
   onClose,
@@ -142,6 +158,14 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
                 maxGridHeight={gridDimensions.maxHeight}
                 onToggleRules={onToggleRules}
                 showRules={showHelp}
+                onOpenWordLookup={onOpenWordLookup}
+                onPrefetchWordLookup={onPrefetchWordLookup}
+                canShowWordLookup={canShowWordLookup}
+                shouldGlowLookup={shouldGlowLookup}
+                canShowStartersToggle={canShowStartersToggle}
+                isStartersVisible={isStartersVisible}
+                onToggleStarters={onToggleStarters}
+                emptyGridOverlay={emptyGridOverlay}
                 onHint={onHint}
                 usedHint={usedHint}
                 canShowHint={canShowHint}

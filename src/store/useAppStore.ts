@@ -75,6 +75,7 @@ interface AppState {
    isHeaderMenuOpen: boolean;
    isSidebarOpen: boolean;
    isPreviousWordsOpen: boolean;
+   isWordLookupOpen: boolean;
    dailyGameFinishedDate: string | null;
 
    // Auth-related Local State
@@ -152,6 +153,7 @@ interface AppState {
     setHeaderMenuOpen: (val: boolean) => void;
     setSidebarOpen: (val: boolean) => void;
     setPreviousWordsOpen: (val: boolean) => void;
+    setWordLookupOpen: (val: boolean) => void;
     setDailyGameFinishedDate: (date: string | null) => void;
     }
 
@@ -205,12 +207,14 @@ interface AppState {
          isHeaderMenuOpen: false,
          isSidebarOpen: false,
          isPreviousWordsOpen: false,
+         isWordLookupOpen: false,
          dailyGameFinishedDate: null,
 
          // Actions
          setHeaderMenuOpen: (isHeaderMenuOpen) => set({ isHeaderMenuOpen }),
          setSidebarOpen: (isSidebarOpen) => set({ isSidebarOpen }),
          setPreviousWordsOpen: (isPreviousWordsOpen) => set({ isPreviousWordsOpen }),
+         setWordLookupOpen: (isWordLookupOpen) => set({ isWordLookupOpen }),
          setDailyGameFinishedDate: (dailyGameFinishedDate) => set({ dailyGameFinishedDate }),
          setHasHydrated: (hasHydrated) => set({ hasHydrated }),
          triggerToast: (message, duration = TOAST_DURATION.DEFAULT, isLarge = false) =>

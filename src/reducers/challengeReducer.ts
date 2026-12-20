@@ -26,6 +26,7 @@ export type ChallengeGameAction =
     | { type: 'SUBMIT_GUESS'; newGuesses: any[]; newStatuses: any; isWon: boolean; isLost: boolean; timestamp?: number }
     | { type: 'STOP_REVEALING' }
     | { type: 'SET_HINT'; hint: { letter: string, index: number, row?: number } }
+    | { type: 'SET_CURRENT_GUESS'; word: string; wordLength: number }
     | { type: 'RESET_CURRENT_GUESS' }
     | { type: 'SET_CURSOR'; index: number }
     | { type: 'SET_EDIT_INDEX'; index: number | null }
@@ -177,6 +178,17 @@ export function challengeGameReducer(state: ChallengeGameState, action: Challeng
                 ...state,
                 isShake: false,
             };
+
+        case 'SET_CURRENT_GUESS': {
+            if (state.isGameOver) return state;
+            const clean = action.word.toUpperCase().slice(0, action.wordLength);
+            return {
+                ...state,
+                currentGuess: clean,
+                cursorIndex: clean.length,
+                editIndex: null,
+            };
+        }
 
         case 'RESET_CURRENT_GUESS':
             return {

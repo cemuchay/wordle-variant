@@ -26,6 +26,7 @@ export type GameAction =
     | { type: 'SET_CURSOR'; index: number }
     | { type: 'SET_EDIT_INDEX'; index: number | null }
     | { type: 'LOAD_STATE'; payload: Partial<GameState> & { guess_timestamps?: number[] } }
+    | { type: 'SET_CURRENT_GUESS'; word: string; maxLength: number }
     | { type: 'RESET_CURRENT_GUESS' }
     | { type: 'SET_SYNC_STATUS'; status: 'idle' | 'syncing' | 'synced' | 'error'; error?: unknown }
     | { type: 'SHAKE_GUESS' }
@@ -156,11 +157,23 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             };
         }
 
+        case 'SET_CURRENT_GUESS': {
+            if (state.isGameOver) return state;
+            const clean = action.word.toUpperCase().slice(0, action.maxLength);
+            return {
+                ...state,
+                currentGuess: clean,
+                cursorIndex: clean.length,
+                editIndex: null,
+            };
+        }
+
         case 'RESET_CURRENT_GUESS':
             return {
                 ...state,
                 currentGuess: '',
                 cursorIndex: 0,
+                editIndex: null,
             };
 
         case 'SHAKE_GUESS':
