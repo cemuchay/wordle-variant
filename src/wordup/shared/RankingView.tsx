@@ -319,10 +319,10 @@ export const RankingView = ({
    const showHoistedSelfRow = Boolean(currentUser && myEntry && !userInVisibleList);
 
    return (
-      <div className="space-y-3">
+      <div className="w-full max-w-full min-w-0 space-y-3 pb-6">
          {/* Topic Filter Strip (Main Rankings Hub) */}
          {allowTopicPicker && (
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1 -mx-1 px-1">
+            <div className="w-full max-w-full min-w-0 flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1">
                <button
                   type="button"
                   onClick={() => {
@@ -390,8 +390,8 @@ export const RankingView = ({
          </div>
 
          {/* Controls Row: This Month | All-Time + Global | Country */}
-         <div className="flex items-center justify-between gap-2">
-            <div className="flex bg-white/5 border border-white/10 rounded-xl p-0.5 flex-1">
+         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 w-full min-w-0">
+            <div className="flex bg-white/5 border border-white/10 rounded-xl p-0.5 flex-1 min-w-[150px]">
                <button
                   type="button"
                   onClick={() => setTimeframe("monthly")}
@@ -491,7 +491,7 @@ export const RankingView = ({
                         <div
                            key={`${entry.user_id}-${entry.rank_position}`}
                            className={`flex items-center justify-between gap-2 ${
-                              compact ? "px-3 py-2.5" : "p-3.5"
+                              compact ? "px-2.5 py-2.5" : "px-3 py-2.5 sm:p-3.5"
                            } transition-all ${
                               isMe
                                  ? "bg-[#E85151]/12 border-y border-[#E85151]/25"
@@ -500,9 +500,9 @@ export const RankingView = ({
                                    : "hover:bg-white/5"
                            }`}
                         >
-                           <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
                               {/* Rank Position */}
-                              <div className="w-8 flex items-center justify-center shrink-0">
+                              <div className="w-7 sm:w-8 flex items-center justify-center shrink-0">
                                  {getRankBadge(entry.rank_position)}
                               </div>
 
@@ -511,7 +511,7 @@ export const RankingView = ({
                                  userId={entry.user_id}
                                  src={entry.avatar_url || undefined}
                                  username={formatUsername(entry.username) || "Player"}
-                                 className={`${compact ? "w-7 h-7" : "w-8 h-8"} rounded-full border ${
+                                 className={`${compact ? "w-7 h-7" : "w-7 h-7 sm:w-8 sm:h-8"} rounded-full border ${
                                     entry.rank_position === 1 ? "border-amber-400/50" : "border-white/10"
                                  } shrink-0`}
                               />
@@ -532,7 +532,7 @@ export const RankingView = ({
                                     <span
                                        className={`text-[8.5px] font-black uppercase px-1.5 py-0.25 rounded border shrink-0 leading-tight ${getLevelTierClasses(entry.level)}`}
                                     >
-                                       {isOverall ? `Lv ${entry.level}` : `Lv ${entry.level}`}
+                                       Lv {entry.level}
                                     </span>
                                     <span className="text-[9.5px] font-bold text-white/55 truncate">
                                        {topicTitle}
@@ -542,9 +542,9 @@ export const RankingView = ({
                            </div>
 
                            {/* Right Stats: W/L + XP */}
-                           <div className={`flex items-center ${compact ? "gap-3" : "gap-5"} shrink-0 text-right`}>
+                           <div className={`flex items-center ${compact ? "gap-2.5" : "gap-3 sm:gap-5"} shrink-0 text-right`}>
                               {!compact && (
-                                 <div>
+                                 <div className="hidden sm:block">
                                     <p className="text-[8.5px] text-white/40 font-bold uppercase">W / L</p>
                                     <p className="text-xs font-black text-white tabular-nums">
                                        {entry.games_won}
@@ -553,7 +553,7 @@ export const RankingView = ({
                                     </p>
                                  </div>
                               )}
-                              <div className={compact ? "min-w-[68px]" : "min-w-[82px]"}>
+                              <div className={compact ? "min-w-[60px]" : "min-w-[64px] sm:min-w-[82px]"}>
                                  <p className="text-[8.5px] text-white/40 font-bold uppercase">
                                     {timeframe === "monthly" ? "Monthly XP" : "Total XP"}
                                  </p>

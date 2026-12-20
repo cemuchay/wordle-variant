@@ -545,9 +545,10 @@ function MainApp() {
     }
   }, [showTutorial]);
 
-  // Trigger Wordup tutorial for first-time Wordup visitors
+  // Trigger Wordup tutorial for first-time Wordup visitors (only in lobby, never over an instant live/async match)
   const showWordupTutorial =
     isWordUpOpen &&
+    wordupMode === null &&
     !isWordupTutorialOpen &&
     !hasSeenWordupTutorial &&
     !isTutorialOpen;
@@ -1306,10 +1307,24 @@ function MainApp() {
           break;
         }
         case "wordup_topic_blitz": {
-          if (rec.payload?.wordupCategory) {
-            useAppStore.getState().setPendingWordUpCategory(rec.payload.wordupCategory);
+          const targetCat = rec.payload?.wordupCategory || "general_knowledge";
+          safeLocalStorage.setItem("wordup_last_category", targetCat);
+          const hasWordUpIdentity = Boolean(user?.id || safeLocalStorage.getItem("wordle_anon_id"));
+          if (hasWordUpIdentity) {
+            const liveStore = useLiveStore.getState();
+            liveStore.resetGame();
+            liveStore.setCategory(targetCat);
+            liveStore.setView("connecting");
+            liveStore.setAutoStartMatchmaking(true);
+            liveStore.setVsBotOnly(false);
+            useAppStore.getState().setPendingWordUpCategory(null);
+            handleNavigation("wordup");
+            setWordupMode("live");
+          } else {
+            // Unauthenticated first-time guest: open directly into the topic lobby
+            handleNavigation("wordup");
+            setWordupMode(null);
           }
-          handleNavigation("wordup");
           break;
         }
         case "pending_wordgrid_turn": {
@@ -1626,7 +1641,7 @@ function MainApp() {
           )}
 
           {(activeNavigationItem === "wordup" || activeNavigationItem === "more") && (
-            <div className={`h-full flex flex-col items-center p-2 bg-dark w-full ${(moreGameMode === "upscramble" || moreGameMode === "wordscramble") ? "overflow-hidden justify-start" : "justify-center"}`}>
+            <div className={`h-full flex flex-col items-center p-0 sm:p-2 bg-dark w-full min-w-0 overflow-hidden ${(moreGameMode === "upscramble" || moreGameMode === "wordscramble") ? "justify-start" : "justify-center"}`}>
               {activeNavigationItem === "more" && moreGameMode === "select" ? (
                 <Suspense fallback={null}>
                   <MoreGamesList

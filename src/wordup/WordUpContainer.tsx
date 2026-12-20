@@ -398,17 +398,18 @@ export const WordUpContainer = ({
       setWordupMode("live");
    }, [setWordupMode, updateLastCategory]);
 
-   // Consume 1-tap deep-launch category requested by Victory Splash, Game Over Hub, or Active Nudges
+   // Consume 1-tap deep-launch category requested by any external flow (clear store inside timer so cleanup never cancels it)
    const pendingWordUpCategory = useAppStore((s) => s.pendingWordUpCategory);
    useEffect(() => {
-      if (!pendingWordUpCategory || wordupMode !== null) return;
+      if (!pendingWordUpCategory) return;
+      if (useLiveStore.getState().isBattlePlaying) return;
       const targetCat = pendingWordUpCategory;
-      useAppStore.getState().setPendingWordUpCategory(null);
       const timer = setTimeout(() => {
+         useAppStore.getState().setPendingWordUpCategory(null);
          handlePlayLive(targetCat, false);
       }, 0);
       return () => clearTimeout(timer);
-   }, [pendingWordUpCategory, wordupMode, handlePlayLive]);
+   }, [pendingWordUpCategory, handlePlayLive]);
 
    // Bridge: Play Async Challenge from Unified Lobby
    const handlePlayAsync = useCallback((targetUser: any, catId: string) => {
@@ -586,7 +587,7 @@ export const WordUpContainer = ({
             />
          )}
 
-         {showSoundPrompt && (
+         {showSoundPrompt && wordupMode === null && (
             <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
                <div className="bg-[#1a1a1a] border border-white/10 rounded-2xl p-5 max-w-xs w-full shadow-2xl text-center space-y-4 animate-in fade-in zoom-in-95 duration-200">
                   <div className="w-12 h-12 rounded-full bg-[#E85151]/10 border border-[#E85151]/20 flex items-center justify-center mx-auto text-xl">

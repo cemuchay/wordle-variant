@@ -281,7 +281,7 @@ export const UnifiedLobby = ({
          initial={{ opacity: 0, y: 15 }}
          animate={{ opacity: 1, y: 0 }}
          exit={{ opacity: 0, y: -15 }}
-         className="flex flex-col gap-3 flex-1 bg-[#121212] text-white py-1 md:py-2 select-none min-h-0 overflow-y-auto scrollbar-hide"
+         className="flex flex-col gap-3 flex-1 w-full max-w-5xl mx-auto min-w-0 bg-[#121212] text-white py-1 md:py-2 select-none min-h-0 overflow-y-auto overflow-x-hidden scrollbar-hide"
       >
          {/* Header */}
          <div className="flex items-center justify-between px-4 pb-2 border-b border-white/5 shrink-0">
@@ -342,7 +342,7 @@ export const UnifiedLobby = ({
          </div>
 
          {/* Content Area */}
-         <div className="flex-1 overflow-y-auto scrollbar-hide px-4 pb-4">
+         <div className="flex-1 w-full min-w-0 overflow-y-auto overflow-x-hidden scrollbar-hide px-3 sm:px-4 pb-4">
             <AnimatePresence mode="wait">
                {/* HOME TAB */}
                {activeTab === "home" && (
@@ -838,6 +838,7 @@ export const UnifiedLobby = ({
                      initial={{ opacity: 0, y: 10 }}
                      animate={{ opacity: 1, y: 0 }}
                      exit={{ opacity: 0, y: -10 }}
+                     className="w-full min-w-0"
                   >
                      <RankingView
                         currentUser={currentUser}

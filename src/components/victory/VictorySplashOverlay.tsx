@@ -135,7 +135,6 @@ interface Rocket {
 export const VictorySplashOverlay: React.FC<VictorySplashOverlayProps> = ({
   score,
   maxAttempts = 6,
-  targetWord,
   onDismiss,
   durationSeconds,
   nextRecommendation = null,
@@ -400,15 +399,6 @@ export const VictorySplashOverlay: React.FC<VictorySplashOverlayProps> = ({
           {theme.subtitle}
         </p>
 
-        {/* Target Word Display */}
-        {targetWord && (
-          <div className="mb-4 px-3.5 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-xs text-white/75">
-            Word:{' '}
-            <span className="font-black tracking-widest text-yellow-300 uppercase">
-              {targetWord}
-            </span>
-          </div>
-        )}
 
         {/* Peak-Dopamine 1-Tap Continuation CTA + View Stats */}
         <div className="w-full flex flex-col gap-2">

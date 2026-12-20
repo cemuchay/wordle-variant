@@ -4,6 +4,7 @@ import { VictorySplashOverlay } from "../components/victory/VictorySplashOverlay
 import { AdaptiveNextSection } from "../components/postgame/AdaptiveNextSection";
 import { EngagementNudgeHost } from "../components/engagement/EngagementNudgeHost";
 import { engagementEngine } from "../lib/engagement/engine";
+import { useLiveStore } from "../wordup/live/store/useLiveStore";
 import type { LiveEngagementContext, RankedRecommendation } from "../lib/engagement/types";
 
 const sampleRec: RankedRecommendation = {
@@ -164,5 +165,20 @@ describe("VictorySplashOverlay, AdaptiveNextSection & EngagementNudgeHost", () =
     });
     fireEvent.click(screen.getByText("Play Turn"));
     expect(onAccept).toHaveBeenCalledWith(sampleRec);
+  });
+
+  it("seeds useLiveStore cleanly for automatic 1-tap WordUp topic matchmaking without lobby stall", () => {
+    const liveStore = useLiveStore.getState();
+    liveStore.resetGame();
+    liveStore.setCategory("logos");
+    liveStore.setView("connecting");
+    liveStore.setAutoStartMatchmaking(true);
+    liveStore.setVsBotOnly(false);
+
+    const next = useLiveStore.getState();
+    expect(next.category).toBe("logos");
+    expect(next.view).toBe("connecting");
+    expect(next.autoStartMatchmaking).toBe(true);
+    expect(next.vsBotOnly).toBe(false);
   });
 });
