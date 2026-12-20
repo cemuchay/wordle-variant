@@ -1,6 +1,7 @@
 import { type WordUpQuestion } from "./wordupQuestionGenerator";
 import { FLAG_MAP } from "../wordup/shared/constants";
 import { TIMEOUT } from "../constants/game";
+import { isLocalVisualToken } from "../../supabase/functions/generate-match-questions/shared/visualTokens.ts";
 
 // Cache to hold preloaded flag image URLs so we don't have to resolve/re-verify them mid-game
 const flagUrlCache: Record<string, string> = {};
@@ -18,7 +19,7 @@ export const getFallbackFlagUrl = (code: string) =>
  */
 export function getCachedFlagUrl(code: string): string {
    if (!code) return "";
-   if (code.startsWith("logo:") || code.startsWith("data:")) {
+   if (isLocalVisualToken(code)) {
       return code;
    }
    if (code.startsWith("http://") || code.startsWith("https://")) {
@@ -125,7 +126,7 @@ export async function preloadMatchImages(
    const generalUrls = new Set<string>();
 
    for (const q of questions) {
-      if (q.imageUrl && !q.imageUrl.startsWith("logo:") && !q.imageUrl.startsWith("data:")) {
+      if (q.imageUrl && !isLocalVisualToken(q.imageUrl)) {
          if (q.imageUrl.length === 2) {
             flagCodes.add(q.imageUrl.toLowerCase());
          } else {
@@ -139,7 +140,7 @@ export async function preloadMatchImages(
       }
       if (q.imageUrls) {
          for (const entry of q.imageUrls) {
-            if (entry && !entry.startsWith("logo:") && !entry.startsWith("data:")) {
+            if (entry && !isLocalVisualToken(entry)) {
                if (entry.length === 2) {
                   flagCodes.add(entry.toLowerCase());
                } else {

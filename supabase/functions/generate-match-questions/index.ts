@@ -21,6 +21,13 @@ import { generateLogosQuestion } from "./logos.ts";
 import { generateComputerScienceQuestion } from "./computers.ts";
 import { generateMythologyQuestion } from "./mythology.ts";
 import { generateAnatomyQuestion } from "./anatomy.ts";
+import { generateCountryShapesQuestion } from "./country_shapes.ts";
+import { generateSignsSymbolsQuestion } from "./signs_symbols.ts";
+import { generateEmojiBlitzQuestion } from "./emoji_blitz.ts";
+import { generateColorEyeQuestion } from "./color_eye.ts";
+import { generateFootballKitsQuestion } from "./football_kits.ts";
+import { generateLandmarksQuestion } from "./landmarks.ts";
+import { generateAnimalsQuestion } from "./animals.ts";
 import { getRandomMatchingTemplate, FAKE_BIBLE_BOOKS } from "./templates.ts";
 import {
    buildLowPoolFallbackQuestion,
@@ -1264,6 +1271,21 @@ serve(async (req) => {
         const isComputersCategory = category === "computers";
         const isMythologyCategory = category === "mythology";
         const isAnatomyCategory = category === "anatomy";
+        const isCountryShapesCategory = category === "country_shapes";
+        const isSignsSymbolsCategory = category === "signs_symbols";
+        const isEmojiBlitzCategory = category === "emoji_blitz";
+        const isColorEyeCategory = category === "color_eye";
+        const isFootballKitsCategory = category === "football_kits";
+        const isLandmarksCategory = category === "landmarks";
+        const isAnimalsCategory = category === "animals";
+        const isVisualEasyCategory =
+           isCountryShapesCategory ||
+           isSignsSymbolsCategory ||
+           isEmojiBlitzCategory ||
+           isColorEyeCategory ||
+           isFootballKitsCategory ||
+           isLandmarksCategory ||
+           isAnimalsCategory;
         const isDedicatedProceduralCategory =
            category === "english_language" ||
            category === "english_fundamentals" ||
@@ -1273,7 +1295,8 @@ serve(async (req) => {
            isLogosCategory ||
            isComputersCategory ||
            isMythologyCategory ||
-           isAnatomyCategory;
+           isAnatomyCategory ||
+           isVisualEasyCategory;
         const skipUnusedEntityFetch =
            isDedicatedProceduralCategory && config.proceduralWeight >= 1.0;
 
@@ -1872,7 +1895,8 @@ serve(async (req) => {
                   isLogosCategory ||
                   isComputersCategory ||
                   isMythologyCategory ||
-                  isAnatomyCategory
+                  isAnatomyCategory ||
+                  isVisualEasyCategory
                ) {
                   const combinedExcludePrompts = new Set<string>([
                      ...clientExcludePromptSet,
@@ -1943,15 +1967,85 @@ serve(async (req) => {
                                   config.proceduralWeight,
                                   directorContext,
                                )
-                             : generatePhysicsQuestion(
-                                  roundSeed,
-                                  chosenEntity,
-                                  entityList,
-                                  roundRng,
-                                  variant,
-                                  config.proceduralWeight,
-                                  directorContext,
-                               );
+                             : isCountryShapesCategory
+                               ? generateCountryShapesQuestion(
+                                    roundSeed,
+                                    chosenEntity,
+                                    entityList,
+                                    roundRng,
+                                    variant,
+                                    config.proceduralWeight,
+                                    directorContext,
+                                 )
+                               : isSignsSymbolsCategory
+                                 ? generateSignsSymbolsQuestion(
+                                      roundSeed,
+                                      chosenEntity,
+                                      entityList,
+                                      roundRng,
+                                      variant,
+                                      config.proceduralWeight,
+                                      directorContext,
+                                   )
+                                 : isEmojiBlitzCategory
+                                   ? generateEmojiBlitzQuestion(
+                                        roundSeed,
+                                        chosenEntity,
+                                        entityList,
+                                        roundRng,
+                                        variant,
+                                        config.proceduralWeight,
+                                        directorContext,
+                                     )
+                                   : isColorEyeCategory
+                                     ? generateColorEyeQuestion(
+                                          roundSeed,
+                                          chosenEntity,
+                                          entityList,
+                                          roundRng,
+                                          variant,
+                                          config.proceduralWeight,
+                                          directorContext,
+                                       )
+                                     : isFootballKitsCategory
+                                       ? generateFootballKitsQuestion(
+                                            roundSeed,
+                                            chosenEntity,
+                                            entityList,
+                                            roundRng,
+                                            variant,
+                                            config.proceduralWeight,
+                                            directorContext,
+                                         )
+                                       : isLandmarksCategory
+                                         ? generateLandmarksQuestion(
+                                              roundSeed,
+                                              chosenEntity,
+                                              entityList,
+                                              roundRng,
+                                              variant,
+                                              config.proceduralWeight,
+                                              directorContext,
+                                           )
+                                         : isAnimalsCategory
+                                           ? generateAnimalsQuestion(
+                                                roundSeed,
+                                                chosenEntity,
+                                                entityList,
+                                                roundRng,
+                                                variant,
+                                                config.proceduralWeight,
+                                                directorContext,
+                                             )
+                                           : generatePhysicsQuestion(
+                                                roundSeed,
+                                                chosenEntity,
+                                                entityList,
+                                                roundRng,
+                                                variant,
+                                                config.proceduralWeight,
+                                                directorContext,
+                                             );
                   if (q) {
                      if (chosenEntity?.id) {
                         usedIds.delete(chosenEntity.id);
@@ -2089,7 +2183,9 @@ serve(async (req) => {
                const cleanedPrompt = q.prompt.trim().toLowerCase();
                const promptDedupKey = q.imageUrl
                   ? `${cleanedPrompt}::${String(q.imageUrl).trim().toLowerCase()}`
-                  : cleanedPrompt;
+                  : Array.isArray(q.imageUrls) && q.imageUrls.length > 0
+                    ? `${cleanedPrompt}::${q.imageUrls.join(",").toLowerCase()}`
+                    : cleanedPrompt;
                // Allow duplicates only if we run out of unique entities to prevent infinite loops
                 if (
                    !generatedPrompts.has(promptDedupKey) ||
@@ -2111,7 +2207,14 @@ serve(async (req) => {
                          String(q.type).startsWith("logo_") ||
                          String(q.type).startsWith("cs_") ||
                          String(q.type).startsWith("myth_") ||
-                         String(q.type).startsWith("anat_"))
+                         String(q.type).startsWith("anat_") ||
+                         String(q.type).startsWith("map_") ||
+                         String(q.type).startsWith("sign_") ||
+                         String(q.type).startsWith("emoji_") ||
+                         String(q.type).startsWith("color_") ||
+                         String(q.type).startsWith("kit_") ||
+                         String(q.type).startsWith("landmark_") ||
+                         String(q.type).startsWith("animal_"))
                    ) {
                       directorSliceUsedArchetypes.add(q.type);
                       directorLastArchetype = q.type;
@@ -2220,6 +2323,40 @@ serve(async (req) => {
                   mathLastArchetype = fallbackMath.type;
                   mathUsedConceptKeys.add(fallbackMath.conceptKey);
                   questions.push(fallbackMath);
+                  continue;
+               }
+            } else if (isVisualEasyCategory) {
+               const fallbackRng = createSeededRandom(hashSeed(fallbackSeed));
+               const fbCtx = {
+                  targetDifficulty,
+                  roundIndex: i,
+                  totalRounds: targetQuestionCount,
+                  category,
+                  usedArchetypes: directorSliceUsedArchetypes,
+                  lastArchetype: directorLastArchetype,
+                  usedConceptKeys: directorUsedConceptKeys,
+                  excludePrompts: generatedPrompts,
+                  excludeConceptKeys: clientExcludeConceptSet,
+                  weakArchetypes: effectiveWeakArchetypes,
+               };
+               const fbVisual = isCountryShapesCategory
+                  ? generateCountryShapesQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                  : isSignsSymbolsCategory
+                    ? generateSignsSymbolsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                    : isEmojiBlitzCategory
+                      ? generateEmojiBlitzQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                      : isColorEyeCategory
+                        ? generateColorEyeQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                        : isFootballKitsCategory
+                          ? generateFootballKitsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                          : isLandmarksCategory
+                            ? generateLandmarksQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                            : generateAnimalsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx);
+               if (fbVisual) {
+                  directorSliceUsedArchetypes.add(fbVisual.type);
+                  directorLastArchetype = fbVisual.type;
+                  if (fbVisual.conceptKey) directorUsedConceptKeys.add(fbVisual.conceptKey);
+                  questions.push(fbVisual);
                   continue;
                }
             }

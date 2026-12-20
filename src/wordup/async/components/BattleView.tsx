@@ -4,6 +4,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import type { TargetAndTransition, Transition } from "framer-motion";
 import { BOT_PROFILES, type WordUpQuestion } from "../../../utils/wordupQuestionGenerator";
 import { getCachedFlagUrl } from "../../../utils/wordupQuestionPostProcessor";
+import { isLocalVisualToken } from "../../../../supabase/functions/generate-match-questions/shared/visualTokens.ts";
 import { type ProfileStats } from "../../shared/types";
 import { InlineCodeText } from "../../shared/CodePromptRenderer";
 import FormulaRenderer from "../../shared/FormulaRenderer";
@@ -97,7 +98,7 @@ export const BattleView = ({
    // Pre-verify external image load status when activeQuestion changes (skip inline logo: SVG tokens)
    useEffect(() => {
       const url = activeQuestion?.imageUrl;
-      if (!url || url.startsWith("logo:") || url.startsWith("data:")) return;
+      if (!url || isLocalVisualToken(url)) return;
 
       const targetUrl = url.length === 2 ? getCachedFlagUrl(url) : url;
       const img = new Image();
@@ -347,9 +348,14 @@ export const BattleView = ({
                      initial={{ opacity: 0, scale: 0.95 }}
                      animate={{ opacity: 1, scale: 1 }}
                      className={
-                        activeQuestion.imageUrl.startsWith("logo:")
-                           ? "w-[124px] h-[100px] sm:w-[132px] sm:h-[104px] rounded-2xl overflow-hidden border border-white/15 bg-slate-950/45 flex items-center justify-center p-1.5 shadow-lg"
-                           : "w-full max-w-[200px] h-[90px] sm:max-w-[130px] sm:h-[72px] md:max-w-[150px] md:h-[75px] rounded-xl overflow-hidden border border-white/10 bg-slate-950/45 flex items-center justify-center p-1 shadow-inner"
+                        activeQuestion.imageUrl.startsWith("emoji:") ||
+                        activeQuestion.imageUrl.startsWith("swatch:") ||
+                        activeQuestion.imageUrl.startsWith("landmark:") ||
+                        activeQuestion.imageUrl.startsWith("map:")
+                           ? "w-[210px] h-[116px] sm:w-[230px] sm:h-[124px] rounded-2xl overflow-hidden border border-white/15 bg-slate-950/55 flex items-center justify-center p-1.5 shadow-lg"
+                           : isLocalVisualToken(activeQuestion.imageUrl)
+                             ? "w-[132px] h-[108px] sm:w-[140px] sm:h-[114px] rounded-2xl overflow-hidden border border-white/15 bg-slate-950/45 flex items-center justify-center p-1.5 shadow-lg"
+                             : "w-full max-w-[200px] h-[90px] sm:max-w-[130px] sm:h-[72px] md:max-w-[150px] md:h-[75px] rounded-xl overflow-hidden border border-white/10 bg-slate-950/45 flex items-center justify-center p-1 shadow-inner"
                      }
                   >
                      <QuestionMediaTile
@@ -379,7 +385,7 @@ export const BattleView = ({
                      const isCorrect = choice === activeQuestion.answer;
                      const isOppSelected = revealAnswers && oppChoice === choice;
                      const mediaEntry = activeQuestion.imageUrls?.[index] || choice;
-                     const isLogoGrid = mediaEntry.startsWith("logo:");
+                     const isLogoGrid = isLocalVisualToken(mediaEntry);
                      const optionLetter = String.fromCharCode(65 + index);
 
                      let cardClass = isLogoGrid
@@ -639,11 +645,11 @@ export const BattleView = ({
                if (idx <= currentIdx) return null;
                return (
                   <Fragment key={idx}>
-                     {q.imageUrl && !q.imageUrl.startsWith("logo:") && !q.imageUrl.startsWith("data:") && (
+                     {q.imageUrl && !isLocalVisualToken(q.imageUrl) && (
                         <img src={q.imageUrl.length === 2 ? getCachedFlagUrl(q.imageUrl) : q.imageUrl} alt="" />
                      )}
                      {q.imageUrls
-                        ?.filter((url) => url && !url.startsWith("logo:") && !url.startsWith("data:"))
+                        ?.filter((url) => url && !isLocalVisualToken(url))
                         .map((url, i) => (
                            <img key={`${idx}-${i}`} src={getCachedFlagUrl(url)} alt="" />
                         ))}

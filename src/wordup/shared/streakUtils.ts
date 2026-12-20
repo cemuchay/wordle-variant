@@ -80,6 +80,43 @@ export function sortPendingMatches<T extends PendingMatchLike>(
    });
 }
 
+export interface PartitionedPendingMatches<T extends PendingMatchLike> {
+   actionable: T[];
+   waiting: T[];
+}
+
+/**
+ * Splits pending async matches into actionable ("Your Turn") games for the top of
+ * the lobby and non-actionable ("Waiting on Opponent") games placed below Topics,
+ * with each list sorted newest-first.
+ */
+export function partitionPendingMatches<T extends PendingMatchLike>(
+   matches: T[],
+   currentUserId?: string | null,
+): PartitionedPendingMatches<T> {
+   const actionable: T[] = [];
+   const waiting: T[] = [];
+
+   for (const match of matches || []) {
+      if (isMyTurnInPendingMatch(match, currentUserId)) {
+         actionable.push(match);
+      } else {
+         waiting.push(match);
+      }
+   }
+
+   const byNewest = (a: T, b: T) => {
+      const aTime = new Date(a.updated_at || a.created_at || 0).getTime();
+      const bTime = new Date(b.updated_at || b.created_at || 0).getTime();
+      return bTime - aTime;
+   };
+
+   actionable.sort(byNewest);
+   waiting.sort(byNewest);
+
+   return { actionable, waiting };
+}
+
 export function formatRelativeMatchTime(isoDate?: string | null, nowMs = Date.now()): string {
    if (!isoDate) return "";
    const ts = new Date(isoDate).getTime();

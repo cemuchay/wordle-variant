@@ -19,6 +19,12 @@ interface PendingGamesSectionProps {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     onSelectHistoryMatch?: (match: any) => void;
     onRefreshPending?: () => void | Promise<void>;
+    /**
+     * - "all": combined view (Your Turn pinned above Waiting)
+     * - "actionable": top-of-lobby urgent "Your Turn" card
+     * - "waiting": calm below-topics "Waiting on Opponent" card
+     */
+    variant?: "all" | "actionable" | "waiting";
 }
 
 const DEFAULT_VISIBLE_COUNT = 3;
@@ -29,6 +35,7 @@ const PendingGamesSection = ({
     onPlayAsyncTurn,
     onSelectHistoryMatch,
     onRefreshPending,
+    variant = "all",
 }: PendingGamesSectionProps) => {
     const [isExpanded, setIsExpanded] = useState(false);
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -51,6 +58,21 @@ const PendingGamesSection = ({
         : sortedMatches.slice(0, DEFAULT_VISIBLE_COUNT);
     const hiddenCount = sortedMatches.length - visibleMatches.length;
 
+    const isWaitingVariant = variant === "waiting";
+    const sectionTitle = isWaitingVariant
+        ? "Waiting on Opponent"
+        : variant === "actionable"
+          ? "Your Turn"
+          : "Pending Games";
+
+    const containerClasses = isWaitingVariant
+        ? "space-y-2.5 bg-white/4 border border-white/10 rounded-2xl p-3.5 shadow-sm"
+        : "space-y-2.5 bg-linear-to-br from-[#E85151]/12 via-white/5 to-white/3 border border-[#E85151]/30 rounded-2xl p-3.5 shadow-lg";
+
+    const iconBoxClasses = isWaitingVariant
+        ? "w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-300 shrink-0"
+        : "w-6 h-6 rounded-lg bg-[#E85151]/20 border border-[#E85151]/35 flex items-center justify-center text-[#E85151] shrink-0";
+
     const handleRefresh = async () => {
         if (!onRefreshPending || isRefreshing) return;
         setIsRefreshing(true);
@@ -62,19 +84,19 @@ const PendingGamesSection = ({
     };
 
     return (
-        <div className="space-y-2.5 bg-linear-to-br from-[#E85151]/12 via-white/5 to-white/3 border border-[#E85151]/30 rounded-2xl p-3.5 shadow-lg">
+        <div className={containerClasses}>
             {/* Section Header */}
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-6 h-6 rounded-lg bg-[#E85151]/20 border border-[#E85151]/35 flex items-center justify-center text-[#E85151] shrink-0">
-                        <Swords size={13} />
+                    <div className={iconBoxClasses}>
+                        {isWaitingVariant ? <Clock size={13} /> : <Swords size={13} />}
                     </div>
                     <h3 className="text-xs font-black uppercase tracking-wider text-white truncate">
-                        Pending Games
+                        {sectionTitle}
                     </h3>
-                    {yourTurnCount > 0 ? (
+                    {!isWaitingVariant && yourTurnCount > 0 ? (
                         <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#E85151] text-white shadow-sm shadow-[#E85151]/30 shrink-0 animate-pulse">
-                            {yourTurnCount} Your Turn
+                            {yourTurnCount} {variant === "actionable" ? "Ready" : "Your Turn"}
                         </span>
                     ) : (
                         <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 shrink-0">
@@ -203,7 +225,7 @@ const PendingGamesSection = ({
                         </>
                     ) : (
                         <>
-                            <span>Show {hiddenCount} More Pending</span>
+                            <span>Show {hiddenCount} More {isWaitingVariant ? "Waiting" : "Pending"}</span>
                             <ChevronDown size={13} />
                         </>
                     )}

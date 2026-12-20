@@ -245,6 +245,104 @@ export const generateWordUpQuestions = async (
       });
    }
 
+   if (category === "country_shapes") {
+      const [{ generateCountryShapeMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/visual/countryShapesEngine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateCountryShapeMatch(seed, count, {
+         category: "country_shapes",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
+   if (category === "signs_symbols") {
+      const [{ generateSignMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/visual/signsEngine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateSignMatch(seed, count, {
+         category: "signs_symbols",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
+   if (category === "emoji_blitz") {
+      const [{ generateEmojiBlitzMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/visual/emojiBlitzEngine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateEmojiBlitzMatch(seed, count, {
+         category: "emoji_blitz",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
+   if (category === "color_eye") {
+      const [{ generateColorEyeMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/visual/colorEyeEngine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateColorEyeMatch(seed, count, {
+         category: "color_eye",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
+   if (category === "football_kits") {
+      const [{ generateFootballKitMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/visual/footballKitsEngine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateFootballKitMatch(seed, count, {
+         category: "football_kits",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
+   if (category === "landmarks") {
+      const [{ generateLandmarkMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/visual/landmarksEngine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateLandmarkMatch(seed, count, {
+         category: "landmarks",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
+   if (category === "animals") {
+      const [{ generateAnimalMatch }, { getRecentPrompts, getRecentConceptKeys }] = await Promise.all([
+         import("../../../supabase/functions/generate-match-questions/visual/animalsEngine.ts"),
+         import("../../wordup/shared/recentQuestions"),
+      ]);
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateAnimalMatch(seed, count, {
+         category: "animals",
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      });
+   }
+
    const specificTypes: WordUpQuestion["type"][] = [
       "real_fake",
       "length",

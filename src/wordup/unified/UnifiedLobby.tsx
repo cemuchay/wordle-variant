@@ -25,6 +25,7 @@ import { hydrateAffinityFromHistory } from "../shared/topicAffinityService";
 import SubtleTopicNudgePopup from "./components/SubtleTopicNudgePopup";
 import { type PausedMatch } from "../shared/pauseStorage";
 import { formatXp, getLevelFromXp, getLevelTierClasses } from "../shared/quizupRanking";
+import { partitionPendingMatches } from "../shared/streakUtils";
 import PendingGamesSection from "./components/PendingGamesSection";
 import ProfileSummaryCard from "./components/ProfileSummaryCard";
 import { TopicDetailsView } from "./TopicDetailsView";
@@ -268,9 +269,9 @@ export const UnifiedLobby = ({
       (p.username || "").toLowerCase().includes(playerSearch.toLowerCase())
    );
 
-   const pendingCount = (pendingMatches || []).filter((m: any) =>
-      !(m.player1_id === currentUser?.id ? m.p1_answered : m.p2_answered)
-   ).length;
+   const { actionable: actionablePendingMatches, waiting: waitingPendingMatches } =
+      partitionPendingMatches(pendingMatches || [], currentUser?.id);
+   const pendingCount = actionablePendingMatches.length;
 
    return (
       <motion.div
@@ -357,13 +358,14 @@ export const UnifiedLobby = ({
                         currentUser={currentUser}
                         getRankColor={getRankColor} />
 
-                     {/* Pending Games Section (auto-hides when empty) */}
+                     {/* Actionable Pending Games ("Your Turn") — only shown on top when user can act */}
                      <PendingGamesSection
-                        pendingMatches={pendingMatches}
+                        pendingMatches={actionablePendingMatches}
                         currentUser={currentUser}
                         onPlayAsyncTurn={onPlayAsyncTurn}
                         onSelectHistoryMatch={onSelectHistoryMatch}
                         onRefreshPending={onRefreshPending}
+                        variant="actionable"
                      />
 
                      {/* Paused Games Section */}
@@ -544,6 +546,16 @@ export const UnifiedLobby = ({
                            })}
                         </div>
                      </div>
+
+                     {/* Waiting on Opponent Games — tucked below Topics so Topics stay on top */}
+                     <PendingGamesSection
+                        pendingMatches={waitingPendingMatches}
+                        currentUser={currentUser}
+                        onPlayAsyncTurn={onPlayAsyncTurn}
+                        onSelectHistoryMatch={onSelectHistoryMatch}
+                        onRefreshPending={onRefreshPending}
+                        variant="waiting"
+                     />
 
                      {/* Help Section */}
                      <HelpSection

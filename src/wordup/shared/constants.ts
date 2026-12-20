@@ -40,6 +40,39 @@ export const CATEGORIES = [
       featured: true,
    },
    {
+      id: "country_shapes",
+      name: "Map Silhouettes",
+      desc: "Instant visual geography — identify 170+ real country outlines, spot highlighted nations on continent maps, and match flags directly to country borders.",
+      featured: true,
+   },
+   {
+      id: "signs_symbols",
+      name: "Signs & Symbols",
+      desc: "Glance-to-tap recognition of international road signs, hazard pictograms, everyday tech icons, music & chess symbols, and world currency badges.",
+      featured: true,
+   },
+   {
+      id: "emoji_blitz",
+      name: "Emoji Blitz",
+      desc: "Zero-strain visual pictionary — decode iconic movies, countries, compound words, phrases, and professions from crisp emoji combos and 2×2 emoji grids.",
+      featured: true,
+   },
+   {
+      id: "color_eye",
+      name: "Color & Optical Eye",
+      desc: "Pure visual reflex arena — name designer color shades, spot the odd shade out in 2×2 grids, mix paints & RGB light, and beat rapid-fire Stroop ink traps.",
+   },
+   {
+      id: "football_kits",
+      name: "Iconic Kits",
+      desc: "Recognize 60+ legendary national team & world club football jerseys in a split second — full SVG kits, 2×2 shirt grids, fabric pattern zooms, and nicknames.",
+   },
+   {
+      id: "landmarks",
+      name: "World Landmarks",
+      desc: "Tour iconic monuments in crisp architectural postcards — Eiffel Tower, Pyramids, Taj Mahal, Zuma Rock, Machu Picchu, Petra, and midnight skyline silhouettes.",
+   },
+   {
       id: "chemistry",
       name: "Chemistry",
       desc: "Master elements, stoichiometry, balancing equations, pH, redox, VSEPR molecular geometry, organic functional groups, and lab tests across 12 rapid-fire disciplines.",
@@ -106,11 +139,11 @@ export const CATEGORIES = [
    //    name: "Music",
    //    desc: "Popular bands, hit songs, genres, instruments, and music history",
    // },
-   // {
-   //    id: "animals",
-   //    name: "Animals & Wildlife",
-   //    desc: "Mammals, birds, reptiles, marine life, and zoological details",
-   // },
+   {
+      id: "animals",
+      name: "Animals & Wildlife",
+      desc: "Visual wildlife blitz — spot animals from crisp silhouettes, match 16 procedural coat patterns (zebra, giraffe, cheetah, leopard), and master baby & group names.",
+   },
    {
       id: "computers",
       name: "Computer Science",

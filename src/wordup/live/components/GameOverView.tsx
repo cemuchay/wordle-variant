@@ -27,6 +27,7 @@ import {
    getQuizUpTopicTitle,
 } from "../../shared/quizupRanking";
 import { CATEGORIES } from "../../shared/constants";
+import { isLocalVisualToken } from "../../../../supabase/functions/generate-match-questions/shared/visualTokens.ts";
 import { CATEGORY_STYLE_MAP, DEFAULT_STYLE } from "../../shared/categorySelectConstants";
 import type { PlayHabitsState, TopicCategoryProgress } from "../../shared/types";
 import {
@@ -913,8 +914,8 @@ export const GameOverView = ({
                               <div className="flex justify-center py-1">
                                  <div
                                     className={
-                                       q.imageUrl.startsWith("logo:")
-                                          ? "w-[88px] h-[72px] rounded-xl overflow-hidden border border-white/10 bg-slate-950/60 flex items-center justify-center p-1"
+                                       isLocalVisualToken(q.imageUrl)
+                                          ? "w-[116px] h-[76px] rounded-xl overflow-hidden border border-white/10 bg-slate-950/60 flex items-center justify-center p-1"
                                           : "w-full max-w-[120px] h-[70px] rounded-lg overflow-hidden border border-white/10 bg-slate-950/60 flex items-center justify-center"
                                     }
                                  >
@@ -931,12 +932,12 @@ export const GameOverView = ({
                                           ? "border-correct ring-1 ring-correct"
                                           : "border-white/10"
                                           } bg-slate-950/60 flex items-center justify-center ${
-                                             code.startsWith("logo:") ? "aspect-[1.6/1] p-1" : "aspect-2/1"
+                                             isLocalVisualToken(code) ? "aspect-[1.6/1] p-1" : "aspect-2/1"
                                           }`}
                                     >
                                        <QuestionMediaTile
                                           media={code}
-                                          variant={code.startsWith("logo:") ? "thumb" : "grid"}
+                                          variant={isLocalVisualToken(code) ? "thumb" : "grid"}
                                           alt={`Choice ${String.fromCharCode(65 + i)}`}
                                        />
                                     </div>

@@ -3,6 +3,7 @@ import {
    computeNextWinStreak,
    formatRelativeMatchTime,
    isMyTurnInPendingMatch,
+   partitionPendingMatches,
    sortPendingMatches,
 } from "../wordup/shared/streakUtils";
 
@@ -144,6 +145,53 @@ describe("WordUp pending games sorting", () => {
          "waiting-newest",
          "waiting-older",
       ]);
+   });
+
+   it("partitions pending matches into actionable (Your Turn) and waiting (opponent turn) lists", () => {
+      const allWaiting = [
+         {
+            id: "w1",
+            player1_id: userId,
+            player2_id: "opp-a",
+            p1_answered: true,
+            p2_answered: false,
+            created_at: "2026-12-14T08:00:00Z",
+         },
+         {
+            id: "w2",
+            player1_id: "opp-b",
+            player2_id: userId,
+            p1_answered: false,
+            p2_answered: true,
+            created_at: "2026-12-14T09:00:00Z",
+         },
+      ];
+      const allWaitingRes = partitionPendingMatches(allWaiting, userId);
+      expect(allWaitingRes.actionable).toEqual([]);
+      expect(allWaitingRes.waiting.map((m) => m.id)).toEqual(["w2", "w1"]);
+
+      const mixed = [
+         ...allWaiting,
+         {
+            id: "act-older",
+            player1_id: "opp-c",
+            player2_id: userId,
+            p1_answered: true,
+            p2_answered: false,
+            created_at: "2026-12-14T07:00:00Z",
+         },
+         {
+            id: "act-newer",
+            player1_id: userId,
+            player2_id: "opp-d",
+            p1_answered: false,
+            p2_answered: false,
+            created_at: "2026-12-14T10:00:00Z",
+         },
+      ];
+      const mixedRes = partitionPendingMatches(mixed, userId);
+      expect(mixedRes.actionable.map((m) => m.id)).toEqual(["act-newer", "act-older"]);
+      expect(mixedRes.waiting.map((m) => m.id)).toEqual(["w2", "w1"]);
    });
 
    it("formats relative timestamps concisely", () => {

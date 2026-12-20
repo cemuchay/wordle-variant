@@ -76,9 +76,17 @@ export function normalizePromptKey(prompt: string): string {
    return (prompt || "").trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-export function normalizeQuestionDedupKey(q: { prompt?: string; imageUrl?: string }): string {
+export function normalizeQuestionDedupKey(q: {
+   prompt?: string;
+   imageUrl?: string;
+   imageUrls?: string[];
+}): string {
    const base = normalizePromptKey(q.prompt || "");
-   return q.imageUrl ? `${base}::${q.imageUrl.trim().toLowerCase()}` : base;
+   if (q.imageUrl) return `${base}::${q.imageUrl.trim().toLowerCase()}`;
+   if (Array.isArray(q.imageUrls) && q.imageUrls.length > 0) {
+      return `${base}::${q.imageUrls.join(",").toLowerCase()}`;
+   }
+   return base;
 }
 
 export function isValidProceduralQuestion<TArchetype extends string>(
@@ -97,7 +105,7 @@ export function isValidProceduralQuestion<TArchetype extends string>(
       checkStr.includes("undefined") ||
       checkStr.includes("[object Object]") ||
       /\bNaN\b/.test(q.prompt) ||
-      /\bInfinity\b/.test(q.prompt)
+      (/\bInfinity\b/.test(q.prompt) && !String(q.type).startsWith("sign_"))
    ) {
       // Allow literal JS `NaN` / `undefined` only inside Computer Science code topics
       if (!String(q.type).startsWith("cs_")) {

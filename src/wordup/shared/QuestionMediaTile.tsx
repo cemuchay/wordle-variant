@@ -1,8 +1,24 @@
 import React from "react";
 import { isLogoMediaToken } from "../../../supabase/functions/generate-match-questions/logos/brandTypes.ts";
+import {
+   isAnimalMediaToken,
+   isEmojiMediaToken,
+   isKitMediaToken,
+   isLandmarkMediaToken,
+   isMapMediaToken,
+   isSignMediaToken,
+   isSwatchMediaToken,
+} from "../../../supabase/functions/generate-match-questions/shared/visualTokens.ts";
 import { getCachedFlagUrl } from "../../utils/wordupQuestionPostProcessor";
 import { LogoMark } from "./LogoMark";
 import { PreloadedImage } from "./PreloadedImage";
+import { CountryShapeMark } from "./visualMedia/CountryShapeMark";
+import { SignSymbolMark } from "./visualMedia/SignSymbolMark";
+import { EmojiRebusTile } from "./visualMedia/EmojiRebusTile";
+import { VisualSwatchTile } from "./visualMedia/VisualSwatchTile";
+import { FootballKitMark } from "./visualMedia/FootballKitMark";
+import { LandmarkPostcardMark } from "./visualMedia/LandmarkPostcardMark";
+import { AnimalVisualMark } from "./visualMedia/AnimalVisualMark";
 
 interface QuestionMediaTileProps {
    media: string;
@@ -13,9 +29,16 @@ interface QuestionMediaTileProps {
 
 /**
  * Generalized visual renderer for WordUp questions:
- *  - `logo:<id>[:mono|:tint:#HEX]` -> zero-latency inline multi-layer `<LogoMark>`
- *  - 2-letter flag code -> cached FlagCDN / fallback SVG via `<PreloadedImage>`
- *  - Full URL -> `<PreloadedImage>`
+ *  - `logo:<id>[:mono|:tint:#HEX]`       -> inline multi-layer `<LogoMark>`
+ *  - `map:<id>[:region|:mono]`           -> Natural Earth `<CountryShapeMark>`
+ *  - `sign:<id>[:mono]`                  -> Vienna/ISO `<SignSymbolMark>`
+ *  - `emoji:<id>`                        -> native `<EmojiRebusTile>`
+ *  - `swatch:<solid|mix|stroop|comp:...>`-> procedural `<VisualSwatchTile>`
+ *  - `kit:<id>[:zoom]`                   -> tailored SVG `<FootballKitMark>`
+ *  - `landmark:<id>[:night|:mono]`       -> postcard SVG `<LandmarkPostcardMark>`
+ *  - `animal:<id|pat:id>[:silhouette]`   -> wildlife `<AnimalVisualMark>`
+ *  - 2-letter flag code                  -> cached FlagCDN / fallback SVG
+ *  - Full URL                            -> `<PreloadedImage>`
  */
 export const QuestionMediaTile: React.FC<QuestionMediaTileProps> = ({
    media,
@@ -27,6 +50,27 @@ export const QuestionMediaTile: React.FC<QuestionMediaTileProps> = ({
 
    if (isLogoMediaToken(media)) {
       return <LogoMark token={media} variant={variant} />;
+   }
+   if (isMapMediaToken(media)) {
+      return <CountryShapeMark token={media} variant={variant} />;
+   }
+   if (isSignMediaToken(media)) {
+      return <SignSymbolMark token={media} variant={variant} />;
+   }
+   if (isEmojiMediaToken(media)) {
+      return <EmojiRebusTile token={media} variant={variant} />;
+   }
+   if (isSwatchMediaToken(media)) {
+      return <VisualSwatchTile token={media} variant={variant} />;
+   }
+   if (isKitMediaToken(media)) {
+      return <FootballKitMark token={media} variant={variant} />;
+   }
+   if (isLandmarkMediaToken(media)) {
+      return <LandmarkPostcardMark token={media} variant={variant} />;
+   }
+   if (isAnimalMediaToken(media)) {
+      return <AnimalVisualMark token={media} variant={variant} />;
    }
 
    const isFlagCode = media.length === 2;

@@ -135,6 +135,59 @@ const QUESTION_TYPE_LABELS: Record<string, string> = {
    anat_body_numbers: "BODY PHYSIOLOGY",
    anat_medical_roots: "MEDICAL ROOTS",
    anat_conditions_reflexes: "CLINICAL & REFLEXES",
+
+   // Map Silhouettes (6 archetypes)
+   map_identify: "NAME THE COUNTRY",
+   map_reverse_grid: "SPOT THE BORDERS",
+   map_region_highlight: "CONTINENT MAP",
+   map_flag_to_shape: "FLAG → MAP",
+   map_shape_to_flag: "MAP → FLAG",
+   map_continent_spot: "CONTINENT SNAP",
+
+   // Signs & Symbols (6 archetypes)
+   sign_identify: "NAME THE SIGN",
+   sign_reverse_grid: "SPOT THE SYMBOL",
+   sign_silhouette: "SILHOUETTE MODE",
+   sign_road_category: "SIGN CATEGORY",
+   sign_currency: "WORLD CURRENCY",
+   sign_context: "ICON CONTEXT",
+
+   // Emoji Blitz (5 archetypes)
+   emoji_movie: "EMOJI CINEMA",
+   emoji_place: "EMOJI TRAVEL",
+   emoji_compound: "WORD REBUS",
+   emoji_phrase_job: "EMOJI DECODER",
+   emoji_reverse_grid: "SPOT THE COMBO",
+
+   // Color & Optical Eye (6 archetypes)
+   color_name_shade: "NAME THE SHADE",
+   color_reverse_grid: "TAP THE SWATCH",
+   color_odd_tile: "ODD SHADE OUT",
+   color_mix: "COLOR MIX",
+   color_stroop_trap: "STROOP TRAP",
+   color_complement: "COLOR WHEEL",
+
+   // Iconic Football Kits (5 archetypes)
+   kit_identify: "NAME THE KIT",
+   kit_reverse_grid: "SPOT THE JERSEY",
+   kit_pattern_zoom: "PATTERN ZOOM",
+   kit_nickname: "TEAM NICKNAME",
+   kit_league_region: "LEAGUE & REGION",
+
+   // World Landmarks (5 archetypes)
+   landmark_identify: "WORLD LANDMARK",
+   landmark_reverse_grid: "SPOT THE MONUMENT",
+   landmark_night_silhouette: "NIGHT SKYLINE",
+   landmark_country: "LANDMARK COUNTRY",
+   landmark_city: "LANDMARK CITY",
+
+   // Animals & Wildlife (6 archetypes)
+   animal_coat_pattern: "COAT PATTERN ZOOM",
+   animal_pattern_grid: "SPOT THE COAT",
+   animal_silhouette: "ANIMAL SILHOUETTE",
+   animal_reverse_grid: "SPOT THE ANIMAL",
+   animal_baby_collective: "WILDLIFE NAMES",
+   animal_group_habitat: "ANIMAL GROUP",
 };
 
 const EMERALD_TYPES = new Set([
@@ -177,6 +230,21 @@ const EMERALD_TYPES = new Set([
    "anat_skeletal_bones",
    "anat_muscles_movement",
    "anat_regions_planes",
+   // Visual Topics
+   "map_identify",
+   "map_reverse_grid",
+   "sign_identify",
+   "sign_reverse_grid",
+   "emoji_movie",
+   "emoji_reverse_grid",
+   "color_name_shade",
+   "color_reverse_grid",
+   "kit_identify",
+   "kit_reverse_grid",
+   "landmark_identify",
+   "landmark_reverse_grid",
+   "animal_coat_pattern",
+   "animal_pattern_grid",
 ]);
 
 const AMBER_TYPES = new Set([
@@ -220,6 +288,16 @@ const AMBER_TYPES = new Set([
    "anat_endocrine_hormones",
    "anat_blood_immunity",
    "anat_sensory_organs",
+   // Visual Topics (hard / trap modes)
+   "map_region_highlight",
+   "sign_silhouette",
+   "sign_road_category",
+   "emoji_compound",
+   "color_odd_tile",
+   "color_stroop_trap",
+   "kit_pattern_zoom",
+   "landmark_night_silhouette",
+   "animal_silhouette",
 ]);
 
 const SKY_CYAN_TYPES = new Set([
@@ -262,6 +340,15 @@ const SKY_CYAN_TYPES = new Set([
    "anat_cardiovascular",
    "anat_respiratory_digestive",
    "anat_nervous_brain",
+   // Visual Topics (crossovers & geography)
+   "map_flag_to_shape",
+   "map_shape_to_flag",
+   "sign_currency",
+   "emoji_place",
+   "color_mix",
+   "kit_league_region",
+   "landmark_country",
+   "animal_reverse_grid",
 ]);
 
 const VIOLET_TYPES = new Set([
@@ -302,6 +389,15 @@ const VIOLET_TYPES = new Set([
    "anat_body_numbers",
    "anat_medical_roots",
    "anat_conditions_reflexes",
+   // Visual Topics (lore / bonus)
+   "map_continent_spot",
+   "sign_context",
+   "emoji_phrase_job",
+   "color_complement",
+   "kit_nickname",
+   "landmark_city",
+   "animal_baby_collective",
+   "animal_group_habitat",
 ]);
 
 export function formatQuestionTypeBadge(type?: string | null): string {
@@ -423,6 +519,34 @@ export function isFormulaQuestion(
    );
 }
 
+export function isVisualEasyQuestion(
+   question?: { type?: string } | null,
+   category?: string | null,
+): boolean {
+   const t = (question?.type || "").toLowerCase();
+   if (
+      t.startsWith("map_") ||
+      t.startsWith("sign_") ||
+      t.startsWith("emoji_") ||
+      t.startsWith("color_") ||
+      t.startsWith("kit_") ||
+      t.startsWith("landmark_") ||
+      t.startsWith("animal_")
+   ) {
+      return true;
+   }
+   const cat = (category || "").toLowerCase();
+   return (
+      cat === "country_shapes" ||
+      cat === "signs_symbols" ||
+      cat === "emoji_blitz" ||
+      cat === "color_eye" ||
+      cat === "football_kits" ||
+      cat === "landmarks" ||
+      cat === "animals"
+   );
+}
+
 /**
  * Returns true when the question belongs to a QuizUp-upgraded topic that displays
  * the crisp post-round micro-rule / worked-step / insight pill in BattleView.
@@ -439,7 +563,8 @@ export function supportsPostRoundInsight(
       isLogoQuestion(question, category) ||
       isComputerScienceQuestion(question, category) ||
       isMythologyQuestion(question, category) ||
-      isAnatomyQuestion(question, category)
+      isAnatomyQuestion(question, category) ||
+      isVisualEasyQuestion(question, category)
    );
 }
 
