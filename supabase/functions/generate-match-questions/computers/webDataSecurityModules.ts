@@ -1,7 +1,5 @@
 // Computer Science Pillar 3: HTTP/Networking, SQL/Databases & Security/Crypto
-// - cs_http_networking
-// - cs_sql_databases
-// - cs_security_crypto
+// Rebalanced with concise mobile-scannable choices (<= 52 chars) & clean tier gates.
 
 import {
    finalizeChoices,
@@ -21,30 +19,30 @@ const HTTP_STATUSES: Array<{
    tier: ProceduralTier;
    note: string;
 }> = [
-   { code: "200", meaning: "OK (Request succeeded)", traps: ["Created", "No Content", "Accepted"], tier: 1, note: "200 OK is the standard success status for GET/POST responses with a body." },
-   { code: "201", meaning: "Created (New resource created)", traps: ["OK", "Accepted", "No Content"], tier: 2, note: "201 Created confirms a POST/PUT request successfully created a new resource." },
-   { code: "204", meaning: "No Content (Success with empty body)", traps: ["Not Found", "Not Modified", "Partial Content"], tier: 3, note: "204 No Content signals success (often DELETE/PUT) with intentionally no response body." },
-   { code: "301", meaning: "Moved Permanently (Permanent redirect)", traps: ["Found (Temporary)", "Not Modified", "Bad Request"], tier: 2, note: "301 instructs browsers and search engines to permanently redirect to a new URL." },
-   { code: "304", meaning: "Not Modified (Use cached copy)", traps: ["Moved Permanently", "No Content", "Forbidden"], tier: 3, note: "304 saves bandwidth by telling the client its cached resource is still fresh." },
-   { code: "400", meaning: "Bad Request (Malformed client syntax)", traps: ["Unauthorized", "Forbidden", "Internal Server Error"], tier: 1, note: "400 means the server couldn't understand the client's invalid request payload or syntax." },
-   { code: "401", meaning: "Unauthorized (Missing or invalid authentication)", traps: ["Forbidden (Authenticated, no permission)", "Not Found", "Bad Request"], tier: 2, note: "401 means 'Who are you?' (unauthenticated); 403 means 'I know who you are, but no access!'" },
-   { code: "403", meaning: "Forbidden (Authenticated, but lacking permission)", traps: ["Unauthorized (Not logged in)", "Not Found", "Method Not Allowed"], tier: 2, note: "403 refuses access even when credentials are valid (authorization failure)." },
-   { code: "404", meaning: "Not Found", traps: ["Forbidden", "Gone", "Bad Gateway"], tier: 1, note: "404 indicates no resource exists at the requested URL path." },
-   { code: "429", meaning: "Too Many Requests (Rate limited)", traps: ["Request Timeout", "Payload Too Large", "Service Unavailable"], tier: 3, note: "429 enforces API rate limiting (often accompanied by a `Retry-After` header)." },
-   { code: "500", meaning: "Internal Server Error", traps: ["Bad Gateway", "Service Unavailable", "Bad Request"], tier: 1, note: "500 indicates an unhandled server-side crash or exception." },
-   { code: "502", meaning: "Bad Gateway", traps: ["Service Unavailable", "Gateway Timeout", "Internal Server Error"], tier: 3, note: "502 means a reverse proxy/gateway received an invalid response from an upstream server." },
-   { code: "503", meaning: "Service Unavailable", traps: ["Bad Gateway", "Gateway Timeout", "Not Implemented"], tier: 3, note: "503 means the server is temporarily overloaded or down for maintenance." },
+   { code: "200", meaning: "OK (Request succeeded)", traps: ["Created", "No Content", "Accepted"], tier: 1, note: "200 OK is the standard success response for web requests." },
+   { code: "400", meaning: "Bad Request", traps: ["Unauthorized", "Forbidden", "Server Error"], tier: 1, note: "400 means the client sent malformed syntax or invalid input." },
+   { code: "404", meaning: "Not Found", traps: ["Forbidden", "Gone", "Bad Gateway"], tier: 1, note: "404 means no resource exists at the requested URL." },
+   { code: "500", meaning: "Internal Server Error", traps: ["Bad Gateway", "Service Unavailable", "Bad Request"], tier: 1, note: "500 signals an unhandled server-side crash or bug." },
+   { code: "201", meaning: "Created", traps: ["OK", "Accepted", "No Content"], tier: 2, note: "201 confirms a POST/PUT request created a new resource." },
+   { code: "301", meaning: "Moved Permanently", traps: ["Temporary Redirect", "Not Modified", "Bad Request"], tier: 2, note: "301 redirects browsers and search engines permanently to a new URL." },
+   { code: "401", meaning: "Unauthorized (Not logged in)", traps: ["Forbidden (No permission)", "Not Found", "Bad Request"], tier: 2, note: "401 means missing/invalid credentials; 403 means logged in without permission." },
+   { code: "403", meaning: "Forbidden (No permission)", traps: ["Unauthorized (Not logged in)", "Not Found", "Method Not Allowed"], tier: 2, note: "403 blocks access even when your login is valid." },
+   { code: "204", meaning: "No Content (Empty success)", traps: ["Not Found", "Not Modified", "Partial Content"], tier: 3, note: "204 signals success with intentionally no response body." },
+   { code: "304", meaning: "Not Modified (Use cache)", traps: ["Moved Permanently", "No Content", "Forbidden"], tier: 3, note: "304 tells the browser its cached copy is still fresh." },
+   { code: "429", meaning: "Too Many Requests", traps: ["Request Timeout", "Payload Too Large", "Service Unavailable"], tier: 3, note: "429 enforces API rate limits (often with a `Retry-After` header)." },
+   { code: "502", meaning: "Bad Gateway", traps: ["Service Unavailable", "Gateway Timeout", "Server Error"], tier: 3, note: "502 means a proxy got an invalid response from an upstream server." },
+   { code: "503", meaning: "Service Unavailable", traps: ["Bad Gateway", "Gateway Timeout", "Not Implemented"], tier: 3, note: "503 means the server is overloaded or under maintenance." },
 ];
 
 const WELL_KNOWN_PORTS: Array<{ port: string; service: string; traps: string[]; tier: ProceduralTier }> = [
    { port: "80", service: "HTTP", traps: ["HTTPS", "SSH", "FTP"], tier: 1 },
    { port: "443", service: "HTTPS (TLS)", traps: ["HTTP", "SSH", "DNS"], tier: 1 },
-   { port: "22", service: "SSH", traps: ["FTP", "SMTP", "DNS"], tier: 1 },
+   { port: "22", service: "SSH", traps: ["FTP", "SMTP", "DNS"], tier: 2 },
    { port: "53", service: "DNS", traps: ["HTTP", "DHCP", "SMTP"], tier: 2 },
-   { port: "25", service: "SMTP (Email)", traps: ["SSH", "FTP", "POP3"], tier: 2 },
+   { port: "25", service: "SMTP (Email)", traps: ["SSH", "FTP", "POP3"], tier: 3 },
    { port: "5432", service: "PostgreSQL", traps: ["MySQL", "Redis", "MongoDB"], tier: 3 },
    { port: "3306", service: "MySQL", traps: ["PostgreSQL", "Redis", "MongoDB"], tier: 3 },
-   { port: "6379", service: "Redis", traps: ["PostgreSQL", "MongoDB", "Elasticsearch"], tier: 4 },
+   { port: "6379", service: "Redis", traps: ["PostgreSQL", "MongoDB", "Kafka"], tier: 4 },
 ];
 
 export const csHttpNetworkingSpec: ArchetypeSpec<"cs_http_networking"> = {
@@ -54,8 +52,11 @@ export const csHttpNetworkingSpec: ArchetypeSpec<"cs_http_networking"> = {
       const mode = Math.floor(rng() * 4);
 
       if (mode === 0) {
-         const eligible = HTTP_STATUSES.filter((s) => s.tier <= tier + 1);
-         const item = pick(eligible.length ? eligible : HTTP_STATUSES, rng);
+         const eligible = HTTP_STATUSES.filter(
+            (s) => s.tier <= tier && s.tier >= Math.max(1, tier - 2),
+         );
+         const fallback = HTTP_STATUSES.filter((s) => s.tier <= tier);
+         const item = pick(eligible.length ? eligible : fallback.length ? fallback : HTTP_STATUSES, rng);
          const choices = finalizeChoices(item.meaning, item.traps, rng);
          if (!choices) return null;
          return {
@@ -68,12 +69,15 @@ export const csHttpNetworkingSpec: ArchetypeSpec<"cs_http_networking"> = {
       }
 
       if (mode === 1) {
-         const eligible = WELL_KNOWN_PORTS.filter((p) => p.tier <= tier + 1);
-         const item = pick(eligible.length ? eligible : WELL_KNOWN_PORTS, rng);
+         const eligible = WELL_KNOWN_PORTS.filter(
+            (p) => p.tier <= tier && p.tier >= Math.max(1, tier - 2),
+         );
+         const fallback = WELL_KNOWN_PORTS.filter((p) => p.tier <= tier);
+         const item = pick(eligible.length ? eligible : fallback.length ? fallback : WELL_KNOWN_PORTS, rng);
          const choices = finalizeChoices(item.service, item.traps, rng);
          if (!choices) return null;
          return {
-            prompt: `Which network protocol or database uses default port \`${item.port}\`?`,
+            prompt: `Which protocol or database uses default port \`${item.port}\`?`,
             choices,
             answer: item.service,
             explanation: `Port ${item.port} is the standard default port for ${item.service}.`,
@@ -81,8 +85,8 @@ export const csHttpNetworkingSpec: ArchetypeSpec<"cs_http_networking"> = {
          };
       }
 
-      if (mode === 2 && tier >= 3) {
-         // Procedural IPv4 CIDR usable host count (2^(32-prefix) - 2)
+      // Gate IPv4 CIDR subnetting to Tier 4+
+      if (mode === 2 && tier >= 4) {
          const prefixes = [24, 25, 26, 27, 28, 29, 30];
          const p = pick(prefixes, rng);
          const total = Math.pow(2, 32 - p);
@@ -95,53 +99,77 @@ export const csHttpNetworkingSpec: ArchetypeSpec<"cs_http_networking"> = {
          );
          if (!choices) return null;
          return {
-            prompt: `How many USABLE host IPv4 addresses are available in a \`/${p}\` CIDR subnet?`,
+            prompt: `How many USABLE host IPv4 addresses exist in a \`/${p}\` CIDR subnet?`,
             choices,
             answer: ans,
-            explanation: `$32 - ${p} = ${32 - p}$ host bits → $2^{${32 - p}} - 2 = ${total} - 2 = ${usable}$ usable hosts (excluding network & broadcast).`,
+            explanation: `$32 - ${p} = ${32 - p}$ host bits → $2^{${32 - p}} - 2 = ${usable}$ usable hosts.`,
             conceptKey: `cs_cidr_${p}`,
          };
       }
 
-      const netFacts = [
+      const netFacts: Array<{
+         tier: ProceduralTier;
+         prompt: string;
+         answer: string;
+         distractors: string[];
+         explanation: string;
+         key: string;
+      }> = [
          {
-            prompt: "How does TCP differ fundamentally from UDP at the transport layer?",
-            answer: "TCP guarantees reliable, ordered delivery via handshakes; UDP is connectionless and lower-latency",
-            distractors: [
-               "UDP encrypts packets automatically while TCP cannot",
-               "TCP runs only over Wi-Fi while UDP requires Ethernet",
-               "UDP guarantees packet order and retransmission",
-            ],
-            explanation: "TCP uses SYN/SYN-ACK/ACK, sequence numbers, and ACKs; UDP skips overhead for real-time voice/video/gaming.",
-            key: "cs_net_tcp_vs_udp",
+            tier: 1,
+            prompt: "What does the 'S' in `HTTPS` stand for?",
+            answer: "Secure",
+            distractors: ["Static", "Server", "Speed"],
+            explanation: "HTTPS encrypts web traffic over TLS to prevent eavesdropping and tampering.",
+            key: "cs_net_https_s",
          },
          {
-            prompt: "What is the primary job of DNS (Domain Name System)?",
-            answer: "Translating human-readable domain names into IP addresses",
-            distractors: [
-               "Encrypting credit card numbers in browsers",
-               "Compressing JPEG images over HTTP",
-               "Routing local MAC frames inside an Ethernet switch",
-            ],
-            explanation: "DNS acts as the internet's phonebook, resolving names like `example.com` into IPv4/IPv6 addresses.",
+            tier: 1,
+            prompt: "What is the main job of `DNS` (Domain Name System)?",
+            answer: "Translating domain names into IPs",
+            distractors: ["Encrypting passwords", "Compressing images", "Assigning MAC addresses"],
+            explanation: "DNS acts as the internet's phonebook, turning names like `google.com` into IPs.",
             key: "cs_net_dns",
          },
          {
-            prompt: "Which HTTP method is defined as BOTH 'safe' (read-only) and 'idempotent'?",
+            tier: 1,
+            prompt: "What does `IP` stand for in `IP address`?",
+            answer: "Internet Protocol",
+            distractors: ["Internal Port", "Index Pointer", "Input Packet"],
+            explanation: "An IP address uniquely identifies a device on a network so packets reach it.",
+            key: "cs_net_ip_def",
+         },
+         {
+            tier: 2,
+            prompt: "Which HTTP method is read-only and used to FETCH a web page or resource?",
             answer: "GET",
-            distractors: ["POST", "PATCH", "CONNECT"],
-            explanation: "GET reads without mutating server state (safe & idempotent); POST is neither safe nor idempotent.",
+            distractors: ["POST", "DELETE", "PATCH"],
+            explanation: "GET reads without mutating server state (both safe and idempotent).",
             key: "cs_http_get_idempotent",
          },
          {
-            prompt: "Which OSI model layer handles logical IP addressing and packet routing across networks?",
-            answer: "Layer 3 — Network Layer",
-            distractors: ["Layer 2 — Data Link Layer", "Layer 4 — Transport Layer", "Layer 7 — Application Layer"],
-            explanation: "Layer 2 handles MAC addresses/frames; Layer 3 handles IP routing; Layer 4 handles TCP/UDP ports.",
+            tier: 2,
+            prompt: "How does `TCP` differ from `UDP`?",
+            answer: "TCP guarantees ordered delivery; UDP is faster",
+            distractors: [
+               "UDP encrypts traffic; TCP cannot",
+               "TCP works only on Wi-Fi",
+               "UDP guarantees retransmission",
+            ],
+            explanation: "TCP uses handshakes & ACKs for reliability; UDP skips overhead for live video/gaming.",
+            key: "cs_net_tcp_vs_udp",
+         },
+         {
+            tier: 3,
+            prompt: "Which OSI layer handles IP addresses and routing between networks?",
+            answer: "Layer 3 — Network",
+            distractors: ["Layer 2 — Data Link", "Layer 4 — Transport", "Layer 7 — Application"],
+            explanation: "L2 = MAC/Ethernet; L3 = IP routing; L4 = TCP/UDP ports; L7 = HTTP/DNS.",
             key: "cs_osi_layer3",
          },
       ];
-      const item = pick(netFacts, rng);
+      const eligible = netFacts.filter((f) => f.tier <= tier);
+      const item = pick(eligible.length ? eligible : netFacts, rng);
       const choices = finalizeChoices(item.answer, item.distractors, rng);
       if (!choices) return null;
       return {
@@ -157,7 +185,7 @@ export const csHttpNetworkingSpec: ArchetypeSpec<"cs_http_networking"> = {
 // ── 8. cs_sql_databases ──────────────────────────────────────
 export const csSqlDatabasesSpec: ArchetypeSpec<"cs_sql_databases"> = {
    id: "cs_sql_databases",
-   weight: 0.95,
+   weight: 0.9,
    generate(tier, rng) {
       const sqlBank: Array<{
          tier: ProceduralTier;
@@ -169,105 +197,122 @@ export const csSqlDatabasesSpec: ArchetypeSpec<"cs_sql_databases"> = {
       }> = [
          {
             tier: 1,
-            prompt: "Which SQL clause filters groups AFTER `GROUP BY` aggregation (e.g., `COUNT(*) > 5`)?",
-            answer: "HAVING",
-            distractors: ["WHERE", "ORDER BY", "DISTINCT"],
-            explanation: "`WHERE` filters individual rows BEFORE grouping; `HAVING` filters aggregated groups AFTER `GROUP BY`.",
-            key: "cs_sql_having_vs_where",
+            prompt: "Which SQL command retrieves data from a database table?",
+            answer: "SELECT",
+            distractors: ["INSERT", "DROP", "UPDATE"],
+            explanation: "`SELECT col FROM table` queries rows without altering stored data.",
+            key: "cs_sql_select",
          },
          {
             tier: 1,
-            prompt: "Which SQL keyword removes duplicate rows from a `SELECT` query result?",
+            prompt: "What does a `Primary Key` guarantee in a SQL table?",
+            answer: "Uniquely identifies every row",
+            distractors: ["Encrypts passwords", "Sorts text alphabetically", "Deletes empty rows"],
+            explanation: "A primary key is strictly unique and non-NULL for every row in a table.",
+            key: "cs_sql_pk",
+         },
+         {
+            tier: 1,
+            prompt: "Which SQL keyword removes duplicate rows from a query result?",
             answer: "DISTINCT",
             distractors: ["UNIQUE", "GROUP", "FILTER"],
-            explanation: "`SELECT DISTINCT col FROM tbl` collapses identical output rows into unique values.",
+            explanation: "`SELECT DISTINCT` collapses identical rows into unique values.",
             key: "cs_sql_distinct",
          },
          {
             tier: 2,
+            prompt: "Which SQL clause filters groups AFTER `GROUP BY` (e.g., `COUNT(*) > 5`)?",
+            answer: "HAVING",
+            distractors: ["WHERE", "ORDER BY", "LIMIT"],
+            explanation: "`WHERE` filters raw rows before grouping; `HAVING` filters aggregated groups.",
+            key: "cs_sql_having_vs_where",
+         },
+         {
+            tier: 2,
             prompt: "What does a `LEFT JOIN` between table `A` and table `B` return?",
-            answer: "All rows from A, plus matching rows from B (or NULL when no match exists)",
+            answer: "All rows from A + matching rows from B",
             distractors: [
-               "Only rows that exist in BOTH A and B",
-               "Only rows from A that have NO match in B",
-               "The Cartesian product of every row in A and B",
+               "Only rows matching in BOTH A and B",
+               "Only unmatched rows from A",
+               "Every A row paired with every B row",
             ],
-            explanation: "LEFT OUTER JOIN preserves every row from the left table, filling unmatched right columns with NULL.",
+            explanation: "LEFT JOIN keeps every row in A, filling unmatched B columns with NULL.",
             key: "cs_sql_left_join",
          },
          {
             tier: 2,
-            prompt: "In SQL, how does `COUNT(*)` differ from `COUNT(email)`?",
-            answer: "`COUNT(*)` counts all rows including NULLs; `COUNT(email)` skips rows where `email` is NULL",
-            distractors: [
-               "`COUNT(*)` skips NULL rows; `COUNT(email)` counts them",
-               "`COUNT(email)` counts only unique emails automatically",
-               "They always return identical results",
-            ],
-            explanation: "`COUNT(column)` ignores NULL values in that column, whereas `COUNT(*)` counts every matched row.",
-            key: "cs_sql_count_null",
-         },
-         {
-            tier: 2,
-            prompt: "In database transactions, what does the 'A' in ACID stand for?",
-            answer: "Atomicity (all operations succeed together or roll back completely)",
+            prompt: "In database transactions, what does the 'A' in `ACID` stand for?",
+            answer: "Atomicity (all-or-nothing)",
             distractors: ["Availability", "Asynchrony", "Authentication"],
             explanation: "ACID = Atomicity, Consistency, Isolation, Durability.",
             key: "cs_sql_acid_a",
          },
          {
             tier: 3,
-            prompt: "In SQL, what does the expression `NULL = NULL` evaluate to?",
-            answer: "UNKNOWN (falsy in WHERE clauses — use `IS NULL`)",
-            distractors: ["TRUE", "FALSE (so `NULL != NULL` is TRUE)", "0"],
-            explanation: "SQL uses three-valued logic: comparing anything to NULL with `=` yields UNKNOWN; always use `IS NULL`.",
+            prompt: "How does `COUNT(*)` differ from `COUNT(email)` in SQL?",
+            answer: "`COUNT(email)` skips NULLs; `COUNT(*)` counts all",
+            distractors: [
+               "`COUNT(*)` skips NULL rows",
+               "`COUNT(email)` counts only unique emails",
+               "They always return the exact same number",
+            ],
+            explanation: "`COUNT(col)` ignores NULL values in that column, while `COUNT(*)` counts every row.",
+            key: "cs_sql_count_null",
+         },
+         {
+            tier: 3,
+            prompt: "In SQL, what does `NULL = NULL` evaluate to?",
+            answer: "UNKNOWN (use `IS NULL` instead)",
+            distractors: ["TRUE", "FALSE", "0"],
+            explanation: "SQL uses three-valued logic; comparing NULL with `=` yields UNKNOWN.",
             key: "cs_sql_null_eq",
          },
          {
             tier: 3,
-            prompt: "What is the primary data structure behind standard relational database indexes (e.g., PostgreSQL / MySQL)?",
+            prompt: "What data structure backs standard PostgreSQL and MySQL indexes?",
             answer: "B-Tree (or B+ Tree)",
             distractors: ["Linked List", "Stack", "Adjacency Matrix"],
-            explanation: "Balanced B-Trees minimize disk I/O and support both O(log n) point lookups and fast range scans (`BETWEEN`, `<`, `>`).",
+            explanation: "Balanced B-Trees minimize disk I/O and speed up both lookups and range scans.",
             key: "cs_sql_btree",
          },
          {
             tier: 4,
-            prompt: "In SQL query execution order, which clause runs FIRST conceptually?",
+            prompt: "In SQL logical execution order, which clause runs FIRST?",
             answer: "FROM (and JOINs)",
             distractors: ["SELECT", "ORDER BY", "HAVING"],
-            explanation: "Logical SQL execution order: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.",
+            explanation: "Order: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT.",
             key: "cs_sql_exec_order",
          },
          {
             tier: 4,
-            prompt: "What is a 'composite index' on `(user_id, created_at)` most effective for?",
-            answer: "Queries filtering by `user_id` alone OR by both `user_id` and `created_at`",
+            prompt: "A composite index on `(user_id, created_at)` best accelerates:",
+            answer: "Filters on `user_id` or `(user_id, created_at)`",
             distractors: [
-               "Queries filtering ONLY by `created_at`",
-               "Eliminating the need for primary keys",
-               "Speeding up `INSERT` writes by 10×",
+               "Filters on `created_at` alone",
+               "Replacing the primary key",
+               "Speeding up `INSERT` writes 10×",
             ],
-            explanation: "B-Tree composite indexes follow the leftmost-prefix rule: `(user_id)` and `(user_id, created_at)` use it efficiently.",
+            explanation: "B-Tree composite indexes follow the leftmost-prefix rule.",
             key: "cs_sql_composite_idx",
          },
          {
             tier: 5,
-            prompt: "In the CAP Theorem for distributed databases, when a network Partition (P) occurs, a system must choose between:",
-            answer: "Consistency (C) and Availability (A)",
+            prompt: "In the CAP Theorem, during a network Partition (P), a DB must choose between:",
+            answer: "Consistency (C) & Availability (A)",
             distractors: [
-               "Caching and Authentication",
-               "Concurrency and Atomicity",
-               "Compression and Latency",
+               "Caching & Authentication",
+               "Concurrency & Atomicity",
+               "Compression & Latency",
             ],
-            explanation: "During a network split (P), nodes must either reject writes to stay consistent (CP) or stay available with potentially stale reads (AP).",
+            explanation: "During a partition, nodes either reject writes (CP) or allow stale reads (AP).",
             key: "cs_db_cap_theorem",
          },
       ];
       const eligible = sqlBank.filter(
-         (s) => s.tier <= tier + 1 && s.tier >= Math.max(1, tier - 2),
+         (s) => s.tier <= tier && s.tier >= Math.max(1, tier - 2),
       );
-      const item = pick(eligible.length ? eligible : sqlBank, rng);
+      const fallback = sqlBank.filter((s) => s.tier <= tier);
+      const item = pick(eligible.length ? eligible : fallback.length ? fallback : sqlBank, rng);
       const choices = finalizeChoices(item.answer, item.distractors, rng);
       if (!choices) return null;
       return {
@@ -283,7 +328,7 @@ export const csSqlDatabasesSpec: ArchetypeSpec<"cs_sql_databases"> = {
 // ── 9. cs_security_crypto ────────────────────────────────────
 export const csSecurityCryptoSpec: ArchetypeSpec<"cs_security_crypto"> = {
    id: "cs_security_crypto",
-   weight: 0.9,
+   weight: 0.95,
    generate(tier, rng) {
       const secBank: Array<{
          tier: ProceduralTier;
@@ -295,117 +340,138 @@ export const csSecurityCryptoSpec: ArchetypeSpec<"cs_security_crypto"> = {
       }> = [
          {
             tier: 1,
-            prompt: "Which vulnerability lets an attacker run arbitrary SQL commands via unsanitized user input?",
-            answer: "SQL Injection (SQLi)",
-            distractors: ["Cross-Site Scripting (XSS)", "DDoS", "Man-in-the-Middle"],
-            explanation: "Parameterized queries (prepared statements) separate code from data, preventing SQL Injection.",
-            key: "cs_sec_sqli",
+            prompt: "What does `2FA` stand for when securing an online account?",
+            answer: "Two-Factor Authentication",
+            distractors: ["Two-File Access", "Twin Firewall Armor", "Twice-Fast Auth"],
+            explanation: "2FA requires a second proof (like an authenticator code) beyond just your password.",
+            key: "cs_sec_2fa",
          },
          {
             tier: 1,
+            prompt: "What is `phishing` in cybersecurity?",
+            answer: "Fake emails/links tricking users to steal logins",
+            distractors: ["Overheating a CPU", "Scanning Wi-Fi channels", "Encrypting backups"],
+            explanation: "Phishing uses social engineering to impersonate trusted brands and harvest credentials.",
+            key: "cs_sec_phishing",
+         },
+         {
+            tier: 1,
+            prompt: "Which malware locks your files and demands payment to decrypt them?",
+            answer: "Ransomware",
+            distractors: ["Adware", "Cookie", "Firewall"],
+            explanation: "Ransomware encrypts victim files and demands a ransom for the decryption key.",
+            key: "cs_sec_ransomware",
+         },
+         {
+            tier: 1,
+            prompt: "Which attack runs rogue SQL commands via unsanitized form input?",
+            answer: "SQL Injection (SQLi)",
+            distractors: ["XSS", "DDoS", "Phishing"],
+            explanation: "Parameterized queries keep user input separate from SQL commands.",
+            key: "cs_sec_sqli",
+         },
+         {
+            tier: 2,
             prompt: "Why is `Base64` NOT a form of encryption?",
-            answer: "It is a reversible public encoding with no secret key",
+            answer: "It is reversible encoding with no secret key",
             distractors: [
                "It only works on numbers",
-               "It permanently destroys the original bytes",
-               "It requires a 256-bit RSA key",
+               "It deletes the original data",
+               "It needs a 256-bit RSA key",
             ],
-            explanation: "Anyone can decode Base64 instantly without a key — it only encodes binary data into safe ASCII text.",
+            explanation: "Anyone can decode Base64 instantly — it merely represents binary as safe text.",
             key: "cs_sec_base64_trap",
          },
          {
             tier: 2,
-            prompt: "How does a cryptographic hash function like `SHA-256` differ from encryption like `AES-256`?",
-            answer: "Hashing is one-way (irreversible); encryption is two-way using a key",
+            prompt: "How does hashing (`SHA-256`) differ from encryption (`AES-256`)?",
+            answer: "Hashing is one-way; encryption is two-way",
             distractors: [
                "AES-256 cannot be decrypted",
-               "SHA-256 uses a public/private key pair to decrypt data",
-               "Hashing makes files smaller like ZIP compression",
+               "SHA-256 decrypts using a private key",
+               "Hashing zips files smaller",
             ],
-            explanation: "Cryptographic hashes map any input to a fixed digest irreversibly; symmetric AES encrypts and decrypts with a shared key.",
+            explanation: "Hashes produce irreversible digests; encryption decrypts back with the key.",
             key: "cs_sec_hash_vs_enc",
          },
          {
             tier: 2,
-            prompt: "Why should passwords be combined with a unique random 'salt' before hashing?",
-            answer: "To defeat precomputed rainbow tables and ensure identical passwords produce different hashes",
+            prompt: "Why add a random `salt` to passwords before hashing?",
+            answer: "Defeats rainbow tables & duplicate hashes",
             distractors: [
-               "To make password verification 100× faster",
-               "So administrators can decrypt users' passwords",
-               "To shorten database strings",
+               "Makes logins 100× faster",
+               "Lets admins read user passwords",
+               "Shortens database columns",
             ],
-            explanation: "Salting forces attackers to brute-force every single password hash individually rather than looking up shared hashes.",
+            explanation: "Unique per-user salts force attackers to crack each password hash individually.",
             key: "cs_sec_salt",
          },
          {
             tier: 2,
-            prompt: "Which attack injects malicious JavaScript into a web page viewed by other users' browsers?",
+            prompt: "Which attack injects malicious JavaScript into a web page viewed by others?",
             answer: "Cross-Site Scripting (XSS)",
             distractors: ["SQL Injection", "DNS Spoofing", "Buffer Overflow"],
-            explanation: "XSS executes attacker-controlled JS in victims' browsers; escaping HTML output and CSP headers defend against it.",
+            explanation: "XSS runs attacker JS in victims' browsers; HTML escaping and CSP stop it.",
             key: "cs_sec_xss",
          },
          {
             tier: 3,
-            prompt: "In asymmetric (public-key) cryptography like RSA, to send a SECRET message only Alice can read, you encrypt with:",
+            prompt: "In RSA public-key crypto, to send a SECRET only Alice can read, encrypt with:",
             answer: "Alice's PUBLIC key",
-            distractors: [
-               "Alice's PRIVATE key",
-               "Your own public key",
-               "A SHA-256 salt",
-            ],
-            explanation: "Encrypt with the recipient's public key so ONLY their private key can decrypt it (signing uses the reverse!).",
+            distractors: ["Alice's PRIVATE key", "Your own public key", "A SHA-256 salt"],
+            explanation: "Encrypt with Alice's public key so ONLY Alice's private key can decrypt it.",
             key: "cs_sec_rsa_pubkey",
          },
          {
             tier: 3,
-            prompt: "Which security attack tricks an authenticated user's browser into silently sending unwanted requests using their cookies?",
+            prompt: "Which attack tricks a logged-in browser into sending forged requests with cookies?",
             answer: "CSRF (Cross-Site Request Forgery)",
             distractors: ["XSS", "SQL Injection", "Phishing"],
-            explanation: "CSRF exploits automatic cookie submission; `SameSite` cookies and anti-CSRF tokens block it.",
+            explanation: "`SameSite` cookies and anti-CSRF tokens defend against forged cross-site requests.",
             key: "cs_sec_csrf",
          },
          {
             tier: 4,
-            prompt: "Why does HTTPS/TLS use asymmetric cryptography during the handshake and symmetric AES for the actual data stream?",
-            answer: "Asymmetric crypto safely exchanges a session key; symmetric AES is vastly faster for bulk traffic",
+            prompt: "Why does TLS use asymmetric crypto for the handshake and AES for bulk data?",
+            answer: "Asymmetric exchanges the key; AES is faster",
             distractors: [
-               "AES cannot encrypt text strings",
+               "AES cannot encrypt text",
                "RSA only works on port 80",
-               "Browsers lack CPU support for RSA",
+               "Browsers lack RSA support",
             ],
-            explanation: "Hybrid cryptography combines public-key key exchange (ECDHE/RSA) with blazing-fast symmetric AES-GCM.",
+            explanation: "Hybrid crypto pairs safe public-key exchange (ECDHE) with blazing-fast AES-GCM.",
             key: "cs_sec_tls_hybrid",
          },
          {
             tier: 4,
-            prompt: "Can a standard signed JWT's payload (the middle Base64URL segment) be read by the client browser?",
-            answer: "Yes — signing proves integrity, NOT confidentiality (payload is Base64-encoded)",
+            prompt: "Can a client browser read a standard signed JWT's payload segment?",
+            answer: "Yes — it's signed, not encrypted (Base64)",
             distractors: [
-               "No — JWT payloads are always AES-256 encrypted",
-               "Only if the client possesses the server's HMAC secret",
-               "Only on HTTPS connections",
+               "No — JWTs are always AES-encrypted",
+               "Only with the server's HMAC secret",
+               "Only over HTTPS",
             ],
-            explanation: "Never put secrets inside a JWS JWT payload: anyone can Base64-decode it; the signature only stops tampering!",
+            explanation: "JWS signing stops tampering, not reading — never put secrets in a plain JWT!",
             key: "cs_sec_jwt_readable",
          },
          {
             tier: 5,
-            prompt: "Why are `Argon2id` and `bcrypt` preferred over plain `SHA-256` for storing user passwords?",
-            answer: "They are intentionally slow and memory-hard, throttling GPU brute-force attacks",
+            prompt: "Why are `Argon2id` and `bcrypt` better than plain `SHA-256` for passwords?",
+            answer: "Intentionally slow & memory-hard vs GPUs",
             distractors: [
-               "SHA-256 is completely reversible",
-               "bcrypt produces shorter 4-byte hashes",
-               "SHA-256 cannot hash special characters",
+               "SHA-256 is reversible",
+               "bcrypt makes 4-byte hashes",
+               "SHA-256 rejects symbols",
             ],
-            explanation: "SHA-256 is designed for blazing speed (billions/sec on GPUs); Argon2id/bcrypt add tunable work factor & memory cost.",
+            explanation: "GPUs hash billions of SHA-256/sec; Argon2id/bcrypt throttle brute force dramatically.",
             key: "cs_sec_argon2_bcrypt",
          },
       ];
       const eligible = secBank.filter(
-         (s) => s.tier <= tier + 1 && s.tier >= Math.max(1, tier - 2),
+         (s) => s.tier <= tier && s.tier >= Math.max(1, tier - 2),
       );
-      const item = pick(eligible.length ? eligible : secBank, rng);
+      const fallback = secBank.filter((s) => s.tier <= tier);
+      const item = pick(eligible.length ? eligible : fallback.length ? fallback : secBank, rng);
       const choices = finalizeChoices(item.answer, item.distractors, rng);
       if (!choices) return null;
       return {

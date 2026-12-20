@@ -213,7 +213,10 @@ export const UnifiedLobby = ({
    }, [currentUser]);
 
    useEffect(() => {
-      fetchHistory();
+      const timer = setTimeout(() => {
+         void fetchHistory();
+      }, 0);
+      return () => clearTimeout(timer);
    }, [fetchHistory, activeTab]);
 
    const allHistory = [...(historyMatches || []), ...(asyncHistoryMatches || [])]
@@ -432,7 +435,7 @@ export const UnifiedLobby = ({
                                  See All Topics
                               </button>
                            </div>
-                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                               {frequentCategories.slice(0, 6).map((cat) => {
                                  const style = CATEGORY_STYLE_MAP[cat.id] || DEFAULT_STYLE;
                                  const prog = topicProgressMap[cat.id];
@@ -440,30 +443,33 @@ export const UnifiedLobby = ({
                                     <div
                                        key={cat.id}
                                        onClick={() => trackTopicClick(cat.id)}
-                                       className={`bg-linear-to-br ${style.gradient} border ${style.border.split(" ")[0]} ${style.glow} rounded-2xl p-3 flex items-center gap-2.5 cursor-pointer transition-all active:scale-98 shadow-md`}
+                                       data-testid={`frequent-topic-card-${cat.id}`}
+                                       className={`bg-linear-to-br ${style.gradient} border ${style.border.split(" ")[0]} ${style.glow} rounded-2xl p-3.5 min-h-[112px] flex flex-col items-center justify-between text-center gap-2 cursor-pointer transition-all hover:scale-[1.02] active:scale-98 shadow-md`}
                                     >
-                                       <div className="w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center shrink-0 p-1.5 overflow-hidden text-white">
+                                       <div className="w-11 h-11 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0 p-2 overflow-hidden text-white shadow-inner">
                                           {style.svg ? (
                                              <div className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: style.svg }} />
                                           ) : (
-                                             <span className="text-xl">{style.emoji}</span>
+                                             <span className="text-2xl leading-none">{style.emoji}</span>
                                           )}
                                        </div>
-                                       <div className="min-w-0 flex-1">
-                                          <p className="text-xs font-black text-white truncate uppercase tracking-wider leading-none mb-1">{cat.name}</p>
+                                       <div className="w-full flex flex-col items-center gap-1">
+                                          <p className="text-xs font-black text-white uppercase tracking-wide leading-snug line-clamp-2 break-words">
+                                             {cat.name}
+                                          </p>
                                           {prog ? (
-                                             <div className="flex items-center gap-1.5">
-                                                <span className={`text-[8px] font-black uppercase px-1.5 py-0.25 rounded border leading-tight ${getLevelTierClasses(prog.level)}`}>
+                                             <div className="flex items-center justify-center gap-1.5">
+                                                <span className={`text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded border leading-tight ${getLevelTierClasses(prog.level)}`}>
                                                    Lv {prog.level}
                                                 </span>
                                                 {prog.monthly_rank !== null && (
-                                                   <span className="text-[8.5px] font-black text-amber-300 tabular-nums">
+                                                   <span className="text-[9px] font-black text-amber-300 tabular-nums">
                                                       #{prog.monthly_rank}
                                                    </span>
                                                 )}
                                              </div>
                                           ) : (
-                                             <p className="text-[8px] text-[#E85151] font-black uppercase tracking-widest">Select Topic</p>
+                                             <p className="text-[8.5px] text-[#E85151] font-black uppercase tracking-widest">Play</p>
                                           )}
                                        </div>
                                     </div>
@@ -505,9 +511,9 @@ export const UnifiedLobby = ({
                      )} */}
 
                      {/* All Topics */}
-                     <div id="all-topics-section" className="space-y-2">
+                     <div id="all-topics-section" className="space-y-2.5">
                         <p className="text-[12px] font-black uppercase tracking-wider text-white">Topics</p>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                            {allCategories.map((cat) => {
                               const style = CATEGORY_STYLE_MAP[cat.id] || DEFAULT_STYLE;
                               const prog = topicProgressMap[cat.id];
@@ -515,30 +521,33 @@ export const UnifiedLobby = ({
                                  <div
                                     key={cat.id}
                                     onClick={() => trackTopicClick(cat.id)}
-                                    className={`bg-linear-to-br ${style.gradient} border ${style.border.split(" ")[0]} ${style.glow} rounded-2xl p-3 flex items-center gap-2.5 cursor-pointer transition-all active:scale-98 shadow-md`}
+                                    data-testid={`lobby-topic-card-${cat.id}`}
+                                    className={`bg-linear-to-br ${style.gradient} border ${style.border.split(" ")[0]} ${style.glow} rounded-2xl p-3.5 min-h-[112px] flex flex-col items-center justify-between text-center gap-2 cursor-pointer transition-all hover:scale-[1.02] active:scale-98 shadow-md`}
                                  >
-                                    <div className="w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center shrink-0 p-1.5 overflow-hidden text-white">
+                                    <div className="w-11 h-11 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0 p-2 overflow-hidden text-white shadow-inner">
                                        {style.svg ? (
                                           <div className="w-full h-full flex items-center justify-center [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: style.svg }} />
                                        ) : (
-                                          <span className="text-xl">{style.emoji}</span>
+                                          <span className="text-2xl leading-none">{style.emoji}</span>
                                        )}
                                     </div>
-                                    <div className="min-w-0 flex-1">
-                                       <p className="text-xs font-black text-white truncate uppercase tracking-wider leading-none mb-1">{cat.name}</p>
+                                    <div className="w-full flex flex-col items-center gap-1">
+                                       <p className="text-xs font-black text-white uppercase tracking-wide leading-snug line-clamp-2 break-words">
+                                          {cat.name}
+                                       </p>
                                        {prog ? (
-                                          <div className="flex items-center gap-1.5">
-                                             <span className={`text-[8px] font-black uppercase px-1.5 py-0.25 rounded border leading-tight ${getLevelTierClasses(prog.level)}`}>
+                                          <div className="flex items-center justify-center gap-1.5">
+                                             <span className={`text-[8.5px] font-black uppercase px-1.5 py-0.5 rounded border leading-tight ${getLevelTierClasses(prog.level)}`}>
                                                 Lv {prog.level}
                                              </span>
                                              {prog.monthly_rank !== null && (
-                                                <span className="text-[8.5px] font-black text-amber-300 tabular-nums">
+                                                <span className="text-[9px] font-black text-amber-300 tabular-nums">
                                                    #{prog.monthly_rank}
                                                 </span>
                                              )}
                                           </div>
                                        ) : (
-                                          <p className="text-[8px] text-white/75 font-extrabold uppercase tracking-widest">Lv 1 • Play</p>
+                                          <p className="text-[8.5px] text-white/75 font-extrabold uppercase tracking-widest">Lv 1 • Play</p>
                                        )}
                                     </div>
                                  </div>

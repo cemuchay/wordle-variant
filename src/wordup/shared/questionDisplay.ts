@@ -94,7 +94,9 @@ const QUESTION_TYPE_LABELS: Record<string, string> = {
    logo_parent_owner: "PARENT GROUP",
    logo_meaning_story: "DESIGN STORY",
 
-   // Computer Science (12 archetypes)
+   // Computer Science (14 archetypes)
+   cs_tech_everyday: "EVERYDAY TECH",
+   cs_languages_ai: "LANGUAGES & AI",
    cs_code_trace: "TRACE THE CODE",
    cs_big_o: "BIG-O COMPLEXITY",
    cs_data_structures: "DATA STRUCTURES",
@@ -188,6 +190,73 @@ const QUESTION_TYPE_LABELS: Record<string, string> = {
    animal_reverse_grid: "SPOT THE ANIMAL",
    animal_baby_collective: "WILDLIFE NAMES",
    animal_group_habitat: "ANIMAL GROUP",
+
+   // Kid-Friendly & Adult-Friendly High-Retention Suite (65 archetypes)
+   space_planet_visual: "NAME THE PLANET",
+   space_moon_phase: "MOON PHASES",
+   space_constellation: "STAR MAP",
+   space_solar_order: "SOLAR ORDER",
+   space_missions_facts: "COSMIC TRIVIA",
+   dino_identify: "NAME THE DINO",
+   dino_reverse_grid: "SPOT THE DINO",
+   dino_diet_trait: "DINO TRAITS",
+   dino_era_fossil: "ERA & MEANING",
+   dino_prehistoric_facts: "FOSSIL TRIVIA",
+   play_read_clock: "TELL THE TIME",
+   play_name_shape: "SHAPE SPOTTER",
+   play_shape_grid: "SPOT THE SHAPE",
+   play_compass_dir: "COMPASS QUEST",
+   play_brain_pattern: "PATTERN PLAY",
+   toon_emoji_clue: "EMOJI CARTOON",
+   toon_character: "CHARACTERS",
+   toon_world_show: "ANIMATED WORLDS",
+   toon_sidekick_villain: "DUOS & VILLAINS",
+   toon_studio_classic: "ANIMATION LORE",
+   food_origin: "DISH ORIGIN",
+   food_ingredient: "KEY INGREDIENT",
+   food_emoji_grid: "SPOT THE TREAT",
+   food_spice_fruit: "FRUITS & SPICES",
+   food_kitchen_facts: "FOODIE TRIVIA",
+   hero_emblem: "HERO EMBLEM",
+   hero_identity: "SECRET IDENTITY",
+   hero_city_team: "CITIES & TEAMS",
+   hero_villain: "ARCH-VILLAINS",
+   hero_powers_gear: "POWERS & GEAR",
+   movie_emoji_plot: "EMOJI MOVIE",
+   movie_iconic_quote: "ICONIC QUOTES",
+   movie_director_star: "DIRECTORS & STARS",
+   movie_oscars_boxoffice: "OSCARS & RECORDS",
+   movie_world_cinema: "WORLD CINEMA",
+   music_hit_artist: "WHO SANG IT?",
+   music_finish_lyric: "FINISH THE LYRIC",
+   music_era_album: "ALBUMS & ERAS",
+   music_instruments: "INSTRUMENTS",
+   music_awards_history: "MUSIC HISTORY",
+   naija_afrobeats_hits: "AFROBEATS HITS",
+   naija_states_capitals: "STATES & SLOGANS",
+   naija_nollywood: "NOLLYWOOD",
+   naija_slang_food: "SLANG & VIBES",
+   naija_heritage_icons: "NAIJA ICONS",
+   car_badge_identify: "NAME THE BADGE",
+   car_badge_grid: "SPOT THE BADGE",
+   car_dashboard_light: "DASHBOARD LIGHT",
+   car_country_origin: "MODELS & ORIGIN",
+   car_auto_trivia: "AUTO & F1 TRIVIA",
+   biz_money_math: "MONEY MATH",
+   biz_stock_tickers: "STOCK TICKERS",
+   biz_founders_stories: "FOUNDERS & BRANDS",
+   biz_personal_finance: "SMART MONEY",
+   biz_economics: "ECONOMICS",
+   psych_cognitive_bias: "COGNITIVE BIAS",
+   psych_experiments: "FAMOUS STUDIES",
+   psych_logical_fallacy: "FALLACIES",
+   psych_brain_sleep: "BRAIN & SLEEP",
+   psych_social_mind: "SOCIAL MIND",
+   health_vitamins: "VITAMINS",
+   health_macros_food: "NUTRITION",
+   health_workout_body: "FITNESS & BODY",
+   health_sleep_habits: "SLEEP & RECOVERY",
+   health_myth_buster: "MYTH BUSTER",
 };
 
 const EMERALD_TYPES = new Set([
@@ -220,6 +289,8 @@ const EMERALD_TYPES = new Set([
    "logo_identify",
    "logo_reverse_grid",
    // CS
+   "cs_tech_everyday",
+   "cs_languages_ai",
    "cs_code_trace",
    "cs_big_o",
    "cs_data_structures",
@@ -298,6 +369,20 @@ const AMBER_TYPES = new Set([
    "kit_pattern_zoom",
    "landmark_night_silhouette",
    "animal_silhouette",
+   // Retention Suite (amber highlights)
+   "space_moon_phase",
+   "dino_era_fossil",
+   "play_compass_dir",
+   "toon_sidekick_villain",
+   "food_spice_fruit",
+   "hero_villain",
+   "movie_oscars_boxoffice",
+   "music_finish_lyric",
+   "naija_slang_food",
+   "car_dashboard_light",
+   "biz_money_math",
+   "psych_logical_fallacy",
+   "health_myth_buster",
 ]);
 
 const SKY_CYAN_TYPES = new Set([
@@ -349,6 +434,21 @@ const SKY_CYAN_TYPES = new Set([
    "kit_league_region",
    "landmark_country",
    "animal_reverse_grid",
+   // Retention Suite (sky/cyan highlights)
+   "space_constellation",
+   "space_solar_order",
+   "dino_diet_trait",
+   "play_read_clock",
+   "toon_world_show",
+   "food_origin",
+   "hero_city_team",
+   "movie_director_star",
+   "music_instruments",
+   "naija_states_capitals",
+   "car_country_origin",
+   "biz_stock_tickers",
+   "psych_experiments",
+   "health_workout_body",
 ]);
 
 const VIOLET_TYPES = new Set([
@@ -547,6 +647,46 @@ export function isVisualEasyQuestion(
    );
 }
 
+export function isRetentionSuiteQuestion(
+   question?: { type?: string } | null,
+   category?: string | null,
+): boolean {
+   const t = (question?.type || "").toLowerCase();
+   if (
+      t.startsWith("space_") ||
+      t.startsWith("dino_") ||
+      t.startsWith("play_") ||
+      t.startsWith("toon_") ||
+      t.startsWith("food_") ||
+      t.startsWith("hero_") ||
+      t.startsWith("movie_") ||
+      t.startsWith("music_") ||
+      t.startsWith("naija_") ||
+      t.startsWith("car_") ||
+      t.startsWith("biz_") ||
+      t.startsWith("psych_") ||
+      t.startsWith("health_")
+   ) {
+      return true;
+   }
+   const cat = (category || "").toLowerCase();
+   return (
+      cat === "space_cosmos" ||
+      cat === "dinosaurs" ||
+      cat === "shapes_time" ||
+      cat === "cartoons_animation" ||
+      cat === "world_foods" ||
+      cat === "superheroes" ||
+      cat === "movies" ||
+      cat === "music" ||
+      cat === "naija_culture" ||
+      cat === "car_brands" ||
+      cat === "business_finance" ||
+      cat === "psychology_mind" ||
+      cat === "health_fitness"
+   );
+}
+
 /**
  * Returns true when the question belongs to a QuizUp-upgraded topic that displays
  * the crisp post-round micro-rule / worked-step / insight pill in BattleView.
@@ -564,7 +704,8 @@ export function supportsPostRoundInsight(
       isComputerScienceQuestion(question, category) ||
       isMythologyQuestion(question, category) ||
       isAnatomyQuestion(question, category) ||
-      isVisualEasyQuestion(question, category)
+      isVisualEasyQuestion(question, category) ||
+      isRetentionSuiteQuestion(question, category)
    );
 }
 
@@ -585,6 +726,7 @@ export function shouldPreserveChoiceCase(
       isChemistryQuestion(question, category) ||
       isPhysicsQuestion(question, category) ||
       isComputerScienceQuestion(question, category) ||
-      isAnatomyQuestion(question, category)
+      isAnatomyQuestion(question, category) ||
+      isRetentionSuiteQuestion(question, category)
    );
 }

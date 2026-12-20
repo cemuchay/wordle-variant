@@ -2,11 +2,17 @@ import React from "react";
 import { isLogoMediaToken } from "../../../supabase/functions/generate-match-questions/logos/brandTypes.ts";
 import {
    isAnimalMediaToken,
+   isCarMediaToken,
+   isCardMediaToken,
+   isDinoMediaToken,
    isEmojiMediaToken,
+   isHeroMediaToken,
    isKitMediaToken,
    isLandmarkMediaToken,
    isMapMediaToken,
+   isPlayMediaToken,
    isSignMediaToken,
+   isSpaceMediaToken,
    isSwatchMediaToken,
 } from "../../../supabase/functions/generate-match-questions/shared/visualTokens.ts";
 import { getCachedFlagUrl } from "../../utils/wordupQuestionPostProcessor";
@@ -19,6 +25,12 @@ import { VisualSwatchTile } from "./visualMedia/VisualSwatchTile";
 import { FootballKitMark } from "./visualMedia/FootballKitMark";
 import { LandmarkPostcardMark } from "./visualMedia/LandmarkPostcardMark";
 import { AnimalVisualMark } from "./visualMedia/AnimalVisualMark";
+import { SpaceVisualMark } from "./visualMedia/SpaceVisualMark";
+import { DinoVisualMark } from "./visualMedia/DinoVisualMark";
+import { PlayVisualMark } from "./visualMedia/PlayVisualMark";
+import { HeroEmblemMark } from "./visualMedia/HeroEmblemMark";
+import { CarVisualMark } from "./visualMedia/CarVisualMark";
+import { VisualCardMark } from "./visualMedia/VisualCardMark";
 
 interface QuestionMediaTileProps {
    media: string;
@@ -71,6 +83,24 @@ export const QuestionMediaTile: React.FC<QuestionMediaTileProps> = ({
    }
    if (isAnimalMediaToken(media)) {
       return <AnimalVisualMark token={media} variant={variant} />;
+   }
+   if (isSpaceMediaToken(media)) {
+      return <SpaceVisualMark token={media} variant={variant} />;
+   }
+   if (isDinoMediaToken(media)) {
+      return <DinoVisualMark token={media} variant={variant} />;
+   }
+   if (isPlayMediaToken(media)) {
+      return <PlayVisualMark token={media} variant={variant} />;
+   }
+   if (isHeroMediaToken(media)) {
+      return <HeroEmblemMark token={media} variant={variant} />;
+   }
+   if (isCarMediaToken(media)) {
+      return <CarVisualMark token={media} variant={variant} />;
+   }
+   if (isCardMediaToken(media)) {
+      return <VisualCardMark token={media} variant={variant} />;
    }
 
    const isFlagCode = media.length === 2;

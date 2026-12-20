@@ -51,20 +51,35 @@ export function clampTier(n: number | undefined): ProceduralTier {
    return 5;
 }
 
+export type ProceduralPacingProfile = "classic" | "accessible";
+
 /**
  * QuizUp 7-round pacing wave (repeats cleanly for Marathon 7-round slices):
- *  - Round 1: warm-up (base - 1)
- *  - Rounds 2-3: base tier
- *  - Rounds 4-5: base / base + 1 tension ramp
- *  - Round 6: base + 1 pre-boss
- *  - Round 7 (Double Points): base + 1 peak
+ *  - "classic" (default):
+ *      R1: base - 1 | R2-R4: base | R5: base (+1 if <=3) | R6-R7: base + 1
+ *  - "accessible" (Computer Science, Kid-Friendly & broad-appeal arenas):
+ *      Guarantees crisp T1-T2 warm-ups on R1-R2 even for high-MMR players so
+ *      strong players are never locked into 7 straight rounds of Tier 4-5 essays,
+ *      while still ramping smoothly to peak challenge on Rounds 6-7 (Double Points).
  */
 export function computeRoundTier(
    baseDifficulty: number | undefined,
    roundIndex: number = 0,
+   pacingProfile: ProceduralPacingProfile = "classic",
 ): ProceduralTier {
    const base = clampTier(baseDifficulty);
    const sliceRound = ((roundIndex % 7) + 7) % 7;
+
+   if (pacingProfile === "accessible") {
+      if (sliceRound === 0) return clampTier(Math.min(2, base));
+      if (sliceRound === 1) return clampTier(Math.min(3, Math.max(1, base - 1)));
+      if (sliceRound === 2) return clampTier(Math.min(3, base));
+      if (sliceRound === 3) return clampTier(Math.min(4, base));
+      if (sliceRound === 4) return base;
+      if (sliceRound === 5) return clampTier(base <= 3 ? base + 1 : base);
+      return clampTier(base + 1);
+   }
+
    if (sliceRound === 0) return clampTier(base - 1);
    if (sliceRound <= 2) return base;
    if (sliceRound === 3) return base;
@@ -202,10 +217,17 @@ export function runMatchDirectorRound<TArchetype extends string>(
    specs: ReadonlyArray<ArchetypeSpec<TArchetype>>,
    rng: () => number,
    ctx?: ProceduralMatchContext,
-   options?: { defaultPreserveCase?: boolean },
+   options?: {
+      defaultPreserveCase?: boolean;
+      pacingProfile?: ProceduralPacingProfile;
+   },
 ): ProceduralQuestion<TArchetype> {
    const roundIndex = ctx?.roundIndex ?? 0;
-   const tier = computeRoundTier(ctx?.targetDifficulty, roundIndex);
+   const tier = computeRoundTier(
+      ctx?.targetDifficulty,
+      roundIndex,
+      options?.pacingProfile ?? "classic",
+   );
    const ordered = buildArchetypeOrder(specs, tier, rng, ctx);
 
    const excludePrompts = ctx?.excludePrompts;
@@ -282,7 +304,10 @@ export function runMatchDirectorMatch<TArchetype extends string>(
    count: number,
    specs: ReadonlyArray<ArchetypeSpec<TArchetype>>,
    baseCtx?: Omit<ProceduralMatchContext, "roundIndex" | "totalRounds">,
-   options?: { defaultPreserveCase?: boolean },
+   options?: {
+      defaultPreserveCase?: boolean;
+      pacingProfile?: ProceduralPacingProfile;
+   },
 ): ProceduralQuestion<TArchetype>[] {
    const results: ProceduralQuestion<TArchetype>[] = [];
    let sliceUsedArchetypes = new Set<string>(baseCtx?.usedArchetypes || []);

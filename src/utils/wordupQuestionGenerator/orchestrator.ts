@@ -343,6 +343,20 @@ export const generateWordUpQuestions = async (
       });
    }
 
+   const { isRetentionSuiteCategory, generateRetentionSuiteMatch } = await import(
+      "../../../supabase/functions/generate-match-questions/retentionSuite.ts"
+   );
+   if (isRetentionSuiteCategory(category)) {
+      const { getRecentPrompts, getRecentConceptKeys } = await import("../../wordup/shared/recentQuestions");
+      const seed = `${Date.now()}-${Math.random().toString(36).slice(2)}-${category}`;
+      return generateRetentionSuiteMatch(category, seed, count, {
+         category,
+         targetDifficulty: 3,
+         excludePrompts: new Set(getRecentPrompts(category)),
+         excludeConceptKeys: new Set(getRecentConceptKeys(category)),
+      }) as WordUpQuestion[];
+   }
+
    const specificTypes: WordUpQuestion["type"][] = [
       "real_fake",
       "length",

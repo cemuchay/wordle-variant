@@ -1,4 +1,5 @@
-// Pure-TS 12-Archetype Procedural Computer Science Match Director
+// Pure-TS 14-Archetype Procedural Computer Science Match Director
+// Rebalanced with "accessible" pacing + Everyday Tech & Languages/AI pillars.
 // Shared between Supabase Edge Functions and client offline fallback.
 
 import {
@@ -28,8 +29,14 @@ import {
    csRegexStringsSpec,
    csTheoryHistorySpec,
 } from "./craftTheoryModules.ts";
+import {
+   csLanguagesAiSpec,
+   csTechEverydaySpec,
+} from "./everydayTechModules.ts";
 
 export type ComputerScienceArchetype =
+   | "cs_tech_everyday"
+   | "cs_languages_ai"
    | "cs_code_trace"
    | "cs_big_o"
    | "cs_data_structures"
@@ -46,6 +53,8 @@ export type ComputerScienceArchetype =
 export const COMPUTER_SCIENCE_ARCHETYPE_SPECS: ReadonlyArray<
    ArchetypeSpec<ComputerScienceArchetype>
 > = [
+   csTechEverydaySpec,
+   csLanguagesAiSpec,
    csCodeTraceSpec,
    csBigOSpec,
    csDataStructuresSpec,
@@ -68,6 +77,7 @@ export function generateProceduralComputerScienceRound(
 ): ComputerScienceQuestion {
    return runMatchDirectorRound(COMPUTER_SCIENCE_ARCHETYPE_SPECS, rng, ctx, {
       defaultPreserveCase: true,
+      pacingProfile: "accessible",
    });
 }
 
@@ -78,5 +88,6 @@ export function generateComputerScienceMatch(
 ): ComputerScienceQuestion[] {
    return runMatchDirectorMatch(seed, count, COMPUTER_SCIENCE_ARCHETYPE_SPECS, ctx, {
       defaultPreserveCase: true,
+      pacingProfile: "accessible",
    });
 }

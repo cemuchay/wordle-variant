@@ -28,6 +28,11 @@ import { generateColorEyeQuestion } from "./color_eye.ts";
 import { generateFootballKitsQuestion } from "./football_kits.ts";
 import { generateLandmarksQuestion } from "./landmarks.ts";
 import { generateAnimalsQuestion } from "./animals.ts";
+import {
+   generateRetentionSuiteQuestion,
+   isRetentionSuiteArchetype,
+   isRetentionSuiteCategory,
+} from "./retentionSuite.ts";
 import { getRandomMatchingTemplate, FAKE_BIBLE_BOOKS } from "./templates.ts";
 import {
    buildLowPoolFallbackQuestion,
@@ -35,6 +40,10 @@ import {
    topUpFlagBearerEntities,
    type EntityRpcParams,
 } from "./entityPoolUtils.ts";
+import {
+   computeEffectiveWeaveProbability,
+   pickRoundMatchedHandcrafted,
+} from "./shared/handcraftedWeave.ts";
 
 // ── Crypto ───────────────────────────────────────────────────
 
@@ -1111,7 +1120,11 @@ function resolveHandcraftedQuestion(hq: any, rng: () => number): any {
       choices: shuffledFinalChoices,
       answer: finalAnswer,
       explanation: finalExplanation,
-      ...(resolvedType.startsWith("english_") || resolvedType.startsWith("math_") || resolvedType.startsWith("adv_math_")
+      ...(resolvedType.startsWith("english_") ||
+         resolvedType.startsWith("math_") ||
+         resolvedType.startsWith("adv_math_") ||
+         resolvedType.startsWith("cs_") ||
+         isRetentionSuiteArchetype(resolvedType)
          ? { preserveCase: true }
          : {}),
       ...(typeof hq?.difficulty === "number" ? { difficulty: hq.difficulty } : {}),
@@ -1278,6 +1291,7 @@ serve(async (req) => {
         const isFootballKitsCategory = category === "football_kits";
         const isLandmarksCategory = category === "landmarks";
         const isAnimalsCategory = category === "animals";
+        const isRetentionSuiteCat = isRetentionSuiteCategory(category);
         const isVisualEasyCategory =
            isCountryShapesCategory ||
            isSignsSymbolsCategory ||
@@ -1296,7 +1310,8 @@ serve(async (req) => {
            isComputersCategory ||
            isMythologyCategory ||
            isAnatomyCategory ||
-           isVisualEasyCategory;
+           isVisualEasyCategory ||
+           isRetentionSuiteCat;
         const skipUnusedEntityFetch =
            isDedicatedProceduralCategory && config.proceduralWeight >= 1.0;
 
@@ -1558,9 +1573,10 @@ serve(async (req) => {
               };
 
               const isTierGatedProceduralCat = isDedicatedProceduralCategory;
+              // Keep all tiers available so round-aware handcrafted picking can serve
+              // crisp T1-T2 warm-ups on early rounds even for high-MMR players (no starvation).
               const eligibleEnriched = isTierGatedProceduralCat
                  ? enriched.filter((q: any) => {
-                      if (q.difficultyProximity > 1) return false;
                       const normPrompt = String(q.prompt || "")
                          .trim()
                          .toLowerCase()
@@ -1635,6 +1651,8 @@ serve(async (req) => {
       // a flat shuffle here would push recently-seen questions back to the front.
       const shuffledHandcrafted = handcraftedList;
       let handcraftedCursor = 0;
+      const usedHandcraftedIndices = new Set<number>();
+      let sliceHandcraftedCount = 0;
 
 
       // Weighted variant selection from config
@@ -1723,73 +1741,55 @@ serve(async (req) => {
             englishSliceUsedArchetypes = new Set<string>();
             mathSliceUsedArchetypes = new Set<string>();
             directorSliceUsedArchetypes = new Set<string>();
+            sliceHandcraftedCount = 0;
          }
          const attempts = 5;
          let q: any = null;
          let chosenEntity: any = null;
          let hqChosen: any = null;
+         let hqChosenIndex: number | null = null;
 
          for (let attempt = 0; attempt < attempts; attempt++) {
             const roundSeed = attempt === 0 ? `${seed}-${i}` : `${seed}-${i}-retry-${attempt}`;
             const roundRng = createSeededRandom(hashSeed(roundSeed));
             const variant = variantSequence[i] ?? 0;
 
-             const isEnglishCategory =
-                category === "english_language" || category === "english_fundamentals";
-             const baseWeave =
-                config.handcraftedWeaveProbability ??
-                (isDedicatedProceduralCategory ? 0.15 : 0.4);
-             // Keep dedicated QuizUp procedural topics powered by their Match Directors
-             // while weaving tiered showcase handcrafted gems cleanly (~15-20% cap).
-             const weaveProb = isDedicatedProceduralCategory
-                ? Math.min(baseWeave, 0.25)
-                : baseWeave * (1.5 - targetDifficulty * 0.15);
+            const baseWeave =
+               config.handcraftedWeaveProbability ??
+               (isDedicatedProceduralCategory ? 0.15 : 0.4);
+            const hasAvailableHandcrafted =
+               usedHandcraftedIndices.size < shuffledHandcrafted.length;
+            const weaveProb = computeEffectiveWeaveProbability({
+               baseWeave,
+               isDedicatedProceduralCategory,
+               targetDifficulty,
+               roundIndex: i,
+               handcraftedPickedInSlice: sliceHandcraftedCount,
+               hasAvailableHandcrafted,
+            });
+            const roundPacingProfile =
+               isComputersCategory || isRetentionSuiteCat ? "accessible" : "classic";
 
             // ── Mix Strategy: Weave unexpired handcrafted questions from DB ──
-            // Handcrafted questions are always higher quality than procedural — prefer them
-            if (
-               shuffledHandcrafted.length > handcraftedCursor &&
-               roundRng() < weaveProb
-            ) {
-               const isValidHq = (s: any) =>
-                  s && s.prompt && s.choices && s.choices.length >= 2;
-               const hqPromptKey = (s: any) => {
-                  const base = (s?.prompt || "").trim().toLowerCase();
-                  return s?.image_url ? `${base}::${String(s.image_url).trim().toLowerCase()}` : base;
-               };
-
-               // Walk forward to find a valid, non-duplicate handcrafted question
-               let hq = shuffledHandcrafted[handcraftedCursor];
-               handcraftedCursor++;
-               while (
-                  handcraftedCursor < shuffledHandcrafted.length &&
-                  (!isValidHq(hq) || generatedPrompts.has(hqPromptKey(hq)))
-               ) {
-                  hq = shuffledHandcrafted[handcraftedCursor];
-                  handcraftedCursor++;
-               }
-
-               // If current candidate is invalid, scan the full list for any valid unseen
-               if (!isValidHq(hq) || generatedPrompts.has(hqPromptKey(hq))) {
-                  let found = false;
-                  for (let j = 0; j < shuffledHandcrafted.length; j++) {
-                     const candidate = shuffledHandcrafted[j];
-                     if (isValidHq(candidate) && !generatedPrompts.has(hqPromptKey(candidate))) {
-                        hq = candidate;
-                        found = true;
-                        break;
-                     }
-                  }
-                  if (!found) q = null; // truly no valid handcrafted — fall through to procedural
-               }
-
-               if (q === null && isValidHq(hq) && !generatedPrompts.has(hqPromptKey(hq))) {
-                  q = resolveHandcraftedQuestion(hq, roundRng);
-                  if (hq.seenStatus !== "none") {
+            // Handcrafted questions are round-tier-matched so early rounds stay snappy
+            // and high-MMR players never starve out of curated handcrafted gems.
+            if (hasAvailableHandcrafted && roundRng() < weaveProb) {
+               const picked = pickRoundMatchedHandcrafted({
+                  pool: shuffledHandcrafted,
+                  usedIndices: usedHandcraftedIndices,
+                  generatedPrompts,
+                  targetDifficulty,
+                  roundIndex: i,
+                  pacingProfile: roundPacingProfile,
+               });
+               if (picked) {
+                  q = resolveHandcraftedQuestion(picked.item, roundRng);
+                  if (picked.item.seenStatus !== "none") {
                      matchSeenCount++;
                   }
                   chosenEntity = null;
-                  hqChosen = hq;
+                  hqChosen = picked.item;
+                  hqChosenIndex = picked.index;
                }
             }
 
@@ -1896,7 +1896,8 @@ serve(async (req) => {
                   isComputersCategory ||
                   isMythologyCategory ||
                   isAnatomyCategory ||
-                  isVisualEasyCategory
+                  isVisualEasyCategory ||
+                  isRetentionSuiteCat
                ) {
                   const combinedExcludePrompts = new Set<string>([
                      ...clientExcludePromptSet,
@@ -2037,7 +2038,18 @@ serve(async (req) => {
                                                 config.proceduralWeight,
                                                 directorContext,
                                              )
-                                           : generatePhysicsQuestion(
+                                           : isRetentionSuiteCat
+                                             ? generateRetentionSuiteQuestion(
+                                                  category,
+                                                  roundSeed,
+                                                  chosenEntity,
+                                                  entityList,
+                                                  roundRng,
+                                                  variant,
+                                                  config.proceduralWeight,
+                                                  directorContext,
+                                               )
+                                             : generatePhysicsQuestion(
                                                 roundSeed,
                                                 chosenEntity,
                                                 entityList,
@@ -2214,7 +2226,8 @@ serve(async (req) => {
                          String(q.type).startsWith("color_") ||
                          String(q.type).startsWith("kit_") ||
                          String(q.type).startsWith("landmark_") ||
-                         String(q.type).startsWith("animal_"))
+                         String(q.type).startsWith("animal_") ||
+                         isRetentionSuiteArchetype(String(q.type)))
                    ) {
                       directorSliceUsedArchetypes.add(q.type);
                       directorLastArchetype = q.type;
@@ -2241,6 +2254,10 @@ serve(async (req) => {
                   if (hqChosen && hqChosen.id) {
                      chosenHandcraftedIds.push(hqChosen.id);
                   }
+                  if (hqChosenIndex !== null) {
+                     usedHandcraftedIndices.add(hqChosenIndex);
+                     sliceHandcraftedCount++;
+                  }
                   break;
                } else {
                   // Revert entity mapping and seen count for duplicate prompts
@@ -2255,6 +2272,7 @@ serve(async (req) => {
                   }
                   q = null;
                   hqChosen = null;
+                  hqChosenIndex = null;
                }
             }
          }
@@ -2325,7 +2343,7 @@ serve(async (req) => {
                   questions.push(fallbackMath);
                   continue;
                }
-            } else if (isVisualEasyCategory) {
+            } else if (isVisualEasyCategory || isRetentionSuiteCat) {
                const fallbackRng = createSeededRandom(hashSeed(fallbackSeed));
                const fbCtx = {
                   targetDifficulty,
@@ -2339,19 +2357,21 @@ serve(async (req) => {
                   excludeConceptKeys: clientExcludeConceptSet,
                   weakArchetypes: effectiveWeakArchetypes,
                };
-               const fbVisual = isCountryShapesCategory
-                  ? generateCountryShapesQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
-                  : isSignsSymbolsCategory
-                    ? generateSignsSymbolsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
-                    : isEmojiBlitzCategory
-                      ? generateEmojiBlitzQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
-                      : isColorEyeCategory
-                        ? generateColorEyeQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
-                        : isFootballKitsCategory
-                          ? generateFootballKitsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
-                          : isLandmarksCategory
-                            ? generateLandmarksQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
-                            : generateAnimalsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx);
+               const fbVisual = isRetentionSuiteCat
+                  ? generateRetentionSuiteQuestion(category, fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                  : isCountryShapesCategory
+                    ? generateCountryShapesQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                    : isSignsSymbolsCategory
+                      ? generateSignsSymbolsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                      : isEmojiBlitzCategory
+                        ? generateEmojiBlitzQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                        : isColorEyeCategory
+                          ? generateColorEyeQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                          : isFootballKitsCategory
+                            ? generateFootballKitsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                            : isLandmarksCategory
+                              ? generateLandmarksQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx)
+                              : generateAnimalsQuestion(fallbackSeed, null, [], fallbackRng, 0, 1.0, fbCtx);
                if (fbVisual) {
                   directorSliceUsedArchetypes.add(fbVisual.type);
                   directorLastArchetype = fbVisual.type;

@@ -119,11 +119,12 @@ export const CATEGORIES = [
       name: "General Knowledge",
       desc: "Diverse trivia across pop culture, science, history, and miscellaneous facts",
    },
-   // {
-   //    id: "movies",
-   //    name: "Movies & Cinema",
-   //    desc: "Classic films, blockbusters, actors, directors, and Academy Awards",
-   // },
+   {
+      id: "movies",
+      name: "Movies & Cinema",
+      desc: "Blockbusters, emoji-plot clues, iconic quotes, Oscars, Hollywood & Nollywood directors, and cinema legends.",
+      featured: true,
+   },
    {
       id: "television",
       name: "Television",
@@ -134,11 +135,70 @@ export const CATEGORIES = [
       name: "Video Games",
       desc: "Gaming history, console wars, retro arcade, and modern e-sports",
    },
-   // {
-   //    id: "music",
-   //    name: "Music",
-   //    desc: "Popular bands, hit songs, genres, instruments, and music history",
-   // },
+   {
+      id: "music",
+      name: "Music & Hit Lyrics",
+      desc: "Finish iconic lyrics, name global hitmakers, legendary albums, visual instruments, and music history.",
+      featured: true,
+   },
+   {
+      id: "naija_culture",
+      name: "Afrobeats & Naija",
+      desc: "Afrobeats anthems, Nollywood legends, Nigerian states & slogans, iconic slang, street food, and heritage.",
+      featured: true,
+   },
+   {
+      id: "car_brands",
+      name: "Car Badges & Auto",
+      desc: "Instant visual car emblem blitz, 2×2 badge grids, glowing dashboard warning lights, iconic models, and F1 trivia.",
+      featured: true,
+   },
+   {
+      id: "space_cosmos",
+      name: "Space & Solar System",
+      desc: "Explore vibrant SVG planets, moon phases, star constellations, solar order, astronauts, and cosmic wonders.",
+      featured: true,
+   },
+   {
+      id: "dinosaurs",
+      name: "Dinosaurs",
+      desc: "Identify iconic dinosaur silhouettes, 2×2 fossil grids, carnivores vs. herbivores, prehistoric eras, and dino name meanings.",
+   },
+   {
+      id: "shapes_time",
+      name: "Clocks & Shapes",
+      desc: "Kid-friendly visual brain play — read analog SVG clocks, spot 2D & 3D shapes, compass directions, and fun number patterns.",
+   },
+   {
+      id: "cartoons_animation",
+      name: "Cartoons & Animation",
+      desc: "Disney, Pixar, Pokémon, SpongeBob, Tom & Jerry, Bluey, Avatar, Shrek, and Studio Ghibli emoji clues & characters.",
+   },
+   {
+      id: "world_foods",
+      name: "World Foods & Treats",
+      desc: "Match Jollof Rice, Suya, Sushi, Tacos, Croissants & global dishes to their roots, ingredients, fruits, and spices.",
+   },
+   {
+      id: "superheroes",
+      name: "Superheroes & Comics",
+      desc: "Crack minimalist hero emblems, secret identities, Wakanda & Gotham lore, arch-villains, and legendary powers.",
+   },
+   {
+      id: "business_finance",
+      name: "Money & Business",
+      desc: "Smart personal finance, Rule of 72 & ROI math, stock tickers, famous founders, and practical real-world economics.",
+   },
+   {
+      id: "psychology_mind",
+      name: "Psychology & Mind",
+      desc: "Decode cognitive biases, famous experiments, logical fallacies, memory & sleep science, and social behavior.",
+   },
+   {
+      id: "health_fitness",
+      name: "Health & Fitness",
+      desc: "Everyday wellness — vitamins, nutrition macros, muscle & workout science, sleep recovery, and fitness myth-busters.",
+   },
    {
       id: "animals",
       name: "Animals & Wildlife",
@@ -147,7 +207,7 @@ export const CATEGORIES = [
    {
       id: "computers",
       name: "Computer Science",
-      desc: "Trace live code snippets, ace Big-O complexity, binary/hex, bitwise logic, HTTP, SQL, security, Git, regex, OS internals, and CS theory under a 10-second clock.",
+      desc: "Everyday tech, AI, web & apps, programming languages, databases, security, binary, Git, and live code traces — paced cleanly from beginner to pro under a 10-second clock.",
    },
    {
       id: "mythology",

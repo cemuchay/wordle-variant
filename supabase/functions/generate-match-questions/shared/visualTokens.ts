@@ -11,6 +11,12 @@ export const LOCAL_VISUAL_TOKEN_PREFIXES = [
    "kit:",
    "landmark:",
    "animal:",
+   "space:",
+   "dino:",
+   "play:",
+   "hero:",
+   "car:",
+   "card:",
 ] as const;
 
 export type LocalVisualTokenPrefix = (typeof LOCAL_VISUAL_TOKEN_PREFIXES)[number];
@@ -50,4 +56,28 @@ export function isLandmarkMediaToken(value: string | undefined | null): boolean 
 
 export function isAnimalMediaToken(value: string | undefined | null): boolean {
    return Boolean(value && value.startsWith("animal:"));
+}
+
+export function isSpaceMediaToken(value: string | undefined | null): boolean {
+   return Boolean(value && value.startsWith("space:"));
+}
+
+export function isDinoMediaToken(value: string | undefined | null): boolean {
+   return Boolean(value && value.startsWith("dino:"));
+}
+
+export function isPlayMediaToken(value: string | undefined | null): boolean {
+   return Boolean(value && value.startsWith("play:"));
+}
+
+export function isHeroMediaToken(value: string | undefined | null): boolean {
+   return Boolean(value && value.startsWith("hero:"));
+}
+
+export function isCarMediaToken(value: string | undefined | null): boolean {
+   return Boolean(value && value.startsWith("car:"));
+}
+
+export function isCardMediaToken(value: string | undefined | null): boolean {
+   return Boolean(value && value.startsWith("card:"));
 }
