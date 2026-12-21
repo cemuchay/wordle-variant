@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+   buildFlagContinentGridQuestion,
+   buildFlagGridPickQuestion,
    buildLowPoolFallbackQuestion,
    fetchEntityPoolWithWidening,
    FLAG_BEARER_FALLBACK_ENTITIES,
+   normalizeFlagContinent,
    topUpFlagBearerEntities,
    type EntityRpcParams,
    type RawWordupEntity,
 } from "../../supabase/functions/generate-match-questions/entityPoolUtils.ts";
+import { QUESTION_TEMPLATES } from "../../supabase/functions/generate-match-questions/templates.ts";
 import {
    createSeededRandom,
    hashSeed,
@@ -300,5 +304,196 @@ describe("Flag Bearer entity pool widening & fallback regression suite", () => {
          expect(sql).toContain("DROP FUNCTION IF EXISTS public.get_wordup_entities_v2(VARCHAR, UUID[], INT, INT);");
          expect(sql).toContain("NOTIFY pgrst, 'reload schema';");
       }
+   });
+
+   it("never injects random misspellings (CANADE giveaway) into entity questions", () => {
+      const root = process.cwd();
+      const indexSource = readFileSync(
+         resolve(root, "supabase/functions/generate-match-questions/index.ts"),
+         "utf8",
+      );
+      const utilsSource = readFileSync(
+         resolve(root, "supabase/functions/generate-match-questions/utils.ts"),
+         "utf8",
+      );
+
+      expect(indexSource).not.toContain("getBelievableMisspelling");
+      expect(utilsSource).not.toContain("getBelievableMisspelling");
+   });
+
+   it("keeps every flag_bearer template 100% visual by requiring flag_code", () => {
+      const flagTemplates = QUESTION_TEMPLATES.filter((t) => t.category === "flag_bearer");
+      expect(flagTemplates.length).toBeGreaterThanOrEqual(11);
+      expect(flagTemplates.some((t) => t.id === "flag_pick_image")).toBe(true);
+      for (const tmpl of flagTemplates) {
+         expect(tmpl.requiredKeys).toContain("flag_code");
+      }
+   });
+
+   it("normalizes Americas and Oceania continents accurately including Caribbean ISO-2 codes", () => {
+      expect(normalizeFlagContinent("Americas", "ca")).toBe("North America");
+      expect(normalizeFlagContinent("Americas", "us")).toBe("North America");
+      expect(normalizeFlagContinent("Americas", "tt")).toBe("North America");
+      expect(normalizeFlagContinent("Americas", "lc")).toBe("North America");
+      expect(normalizeFlagContinent("Americas", "bb")).toBe("North America");
+      expect(normalizeFlagContinent("Americas", "br")).toBe("South America");
+      expect(normalizeFlagContinent("Americas", "ar")).toBe("South America");
+      expect(normalizeFlagContinent("Australia", "au")).toBe("Oceania");
+      expect(normalizeFlagContinent("Europe", "ie")).toBe("Europe");
+   });
+
+   it("enforces exact 3-in / 1-out and 1-in / 3-out visual 2x2 flag grid invariants across 500 seeds (even on sparse pools)", () => {
+      const continentByCode = new Map<string, string>();
+      const labelByCode = new Map<string, string>();
+      for (const c of FLAG_BEARER_FALLBACK_ENTITIES) {
+         const code = String(c.metadata?.flag_code ?? "").toLowerCase();
+         continentByCode.set(code, String(c.metadata?.continent ?? ""));
+         labelByCode.set(code, c.label);
+      }
+
+      // Sparse DB slice with only 2 European countries + 1 North American country
+      // (previously triggered the >= 2 padding bug that injected a 2nd non-European country)
+      const sparseSlice: RawWordupEntity[] = [
+         { id: "e-1", type: "flag_bearer", label: "Ireland", metadata: { flag_code: "ie", continent: "Europe" } },
+         { id: "e-2", type: "flag_bearer", label: "Albania", metadata: { flag_code: "al", continent: "Europe" } },
+         { id: "e-3", type: "flag_bearer", label: "Canada", metadata: { flag_code: "ca", continent: "North America" } },
+      ];
+      continentByCode.set("ie", "Europe");
+      labelByCode.set("ie", "Ireland");
+      continentByCode.set("al", "Europe");
+      labelByCode.set("al", "Albania");
+
+      for (let i = 0; i < 250; i++) {
+         const rng = createSeededRandom(hashSeed(`not-same-fuzz-${i}`));
+         const anchor = sparseSlice[i % sparseSlice.length];
+         const targetCont = String(anchor.metadata?.continent);
+         const q = buildFlagContinentGridQuestion(
+            "not_same",
+            anchor,
+            sparseSlice,
+            `Which of these flags is NOT from ${targetCont}?`,
+            rng,
+         );
+
+         expect(q).not.toBeNull();
+         expect(q!.imageUrl).toBeUndefined();
+         expect(q!.suppress_image).toBe(true);
+         expect(q!.choices).toHaveLength(4);
+         expect(q!.imageUrls).toHaveLength(4);
+         expect(new Set(q!.choices).size).toBe(4);
+         expect(new Set(q!.imageUrls).size).toBe(4);
+         expect(q!.choices).toContain(q!.answer);
+
+         let inTarget = 0;
+         let outTarget = 0;
+         for (let idx = 0; idx < 4; idx++) {
+            const code = q!.imageUrls![idx];
+            expect(code).toMatch(/^[a-z]{2}$/);
+            expect(labelByCode.get(code)).toBe(q!.choices[idx]);
+            if (continentByCode.get(code) === targetCont) {
+               inTarget++;
+               expect(q!.choices[idx]).not.toBe(q!.answer);
+            } else {
+               outTarget++;
+               expect(q!.choices[idx]).toBe(q!.answer);
+            }
+         }
+         expect(inTarget).toBe(3);
+         expect(outTarget).toBe(1);
+      }
+
+      for (let i = 0; i < 250; i++) {
+         const rng = createSeededRandom(hashSeed(`same-fuzz-${i}`));
+         const anchor = sparseSlice[i % sparseSlice.length];
+         const targetCont = String(anchor.metadata?.continent);
+         const q = buildFlagContinentGridQuestion(
+            "same",
+            anchor,
+            sparseSlice,
+            `Which of these flags is from the same continent (${targetCont}) as ${anchor.label}?`,
+            rng,
+         );
+
+         expect(q).not.toBeNull();
+         expect(q!.imageUrl).toBeUndefined();
+         expect(q!.suppress_image).toBe(true);
+         expect(q!.choices).toHaveLength(4);
+         expect(q!.imageUrls).toHaveLength(4);
+         expect(q!.choices).not.toContain(anchor.label);
+         expect(q!.imageUrls).not.toContain(String(anchor.metadata?.flag_code).toLowerCase());
+
+         let inTarget = 0;
+         let outTarget = 0;
+         for (let idx = 0; idx < 4; idx++) {
+            const code = q!.imageUrls![idx];
+            expect(labelByCode.get(code)).toBe(q!.choices[idx]);
+            if (continentByCode.get(code) === targetCont) {
+               inTarget++;
+               expect(q!.choices[idx]).toBe(q!.answer);
+            } else {
+               outTarget++;
+               expect(q!.choices[idx]).not.toBe(q!.answer);
+            }
+         }
+         expect(inTarget).toBe(1);
+         expect(outTarget).toBe(3);
+      }
+
+      // Exotic continent with no peers returns null cleanly (so caller falls back to flag_identify)
+      const antarctica: RawWordupEntity = {
+         id: "aq-1",
+         type: "flag_bearer",
+         label: "Antarctica",
+         metadata: { flag_code: "aq", continent: "Antarctica" },
+      };
+      expect(
+         buildFlagContinentGridQuestion(
+            "not_same",
+            antarctica,
+            [antarctica],
+            "Which of these flags is NOT from Antarctica?",
+            createSeededRandom(hashSeed("aq-test")),
+         ),
+      ).toBeNull();
+   });
+
+   it("builds aligned 2x2 reverse flag-pick grids without leaking answer via imageUrl", () => {
+      for (let i = 0; i < 60; i++) {
+         const rng = createSeededRandom(hashSeed(`pick-flag-${i}`));
+         const q = buildFlagGridPickQuestion(
+            turkmenistan,
+            [turkmenistan],
+            "Which flag belongs to Turkmenistan?",
+            rng,
+         );
+         expect(q).not.toBeNull();
+         expect(q!.answer).toBe("Turkmenistan");
+         expect(q!.imageUrl).toBeUndefined();
+         expect(q!.suppress_image).toBe(true);
+         expect(q!.choices).toHaveLength(4);
+         expect(q!.imageUrls).toHaveLength(4);
+         expect(new Set(q!.choices).size).toBe(4);
+         expect(new Set(q!.imageUrls).size).toBe(4);
+         const ansIdx = q!.choices.indexOf("Turkmenistan");
+         expect(ansIdx).toBeGreaterThanOrEqual(0);
+         expect(q!.imageUrls![ansIdx]).toBe("tm");
+      }
+   });
+
+   it("keeps 169_fix_flag_bearer_handcrafted_typos SQL mirrors byte-identical and idempotent", () => {
+      const root = process.cwd();
+      const scriptSql = readFileSync(
+         resolve(root, "sql_scripts/169_fix_flag_bearer_handcrafted_typos.sql"),
+         "utf8",
+      );
+      const migrationSql = readFileSync(
+         resolve(root, "supabase/migrations/20261226090000_fix_flag_bearer_handcrafted_typos.sql"),
+         "utf8",
+      );
+      expect(scriptSql).toBe(migrationSql);
+      expect(scriptSql).toContain("Which country flag is entirely red?");
+      expect(scriptSql).toContain("Which country flag has vertical blue and yellow stripes?");
+      expect(scriptSql).toContain("Which country flag has a red and white diagonal cross?");
+      expect(scriptSql).toContain("NOT EXISTS");
    });
 });

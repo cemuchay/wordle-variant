@@ -10,7 +10,6 @@ import {
    hashSeed,
    isNumeric,
    getNumericDistractors,
-   getBelievableMisspelling,
 } from "./utils.ts";
 import { formatQuestionPrompt, cleanVal } from "./promptFormatter.ts";
 import { generateMathsQuestion } from "./maths.ts";
@@ -35,8 +34,11 @@ import {
 } from "./retentionSuite.ts";
 import { getRandomMatchingTemplate, FAKE_BIBLE_BOOKS } from "./templates.ts";
 import {
+   buildFlagContinentGridQuestion,
+   buildFlagGridPickQuestion,
    buildLowPoolFallbackQuestion,
    fetchEntityPoolWithWidening,
+   normalizeFlagContinent,
    topUpFlagBearerEntities,
    type EntityRpcParams,
 } from "./entityPoolUtils.ts";
@@ -167,93 +169,128 @@ function generateQuestion(
    const meta = entity?.metadata || {};
    const rng = createSeededRandom(hashSeed(seed));
 
-   // ── Choice count normalization safety: Ensure strictly 4 options (or 2 for T/F) ──
-   if (qObj && qObj.choices && Array.isArray(qObj.choices)) {
-      const isTrueFalse = qObj.choices.includes("True") && qObj.choices.includes("False");
-      if (!isTrueFalse && qObj.answer) {
-         const isBibleCategory = Boolean(category && category.toLowerCase().includes("bible"));
-         const entityLabelPool = allEntities
-            .map((e: { label?: unknown }) => String(e?.label ?? "").trim())
-            .filter((lbl: string) => lbl && lbl !== qObj.answer);
-         const bibleFallbackPool = [
-            "Book of Thomas",
-            "Genesis",
-            "Exodus",
-            "Leviticus",
-            "Revelation",
-            "Psalms",
-            "Proverbs",
-            "Isaiah",
-            "Matthew",
-            "Mark",
-            "Luke",
-            "John",
-            "Acts",
-            "Romans",
-            "Corinthians"
-         ];
-         const fallbackPool = isBibleCategory
-            ? bibleFallbackPool
-            : seededShuffle(Array.from(new Set(entityLabelPool)), rng);
-         const uniqueChoices = Array.from(new Set(qObj.choices)).filter((c) => Boolean(c));
-         if (!uniqueChoices.includes(qObj.answer)) {
-            uniqueChoices.unshift(qObj.answer);
+   // ── Relational Tautology Guard: Prevent self-referential choices/answers when prompt names entity ──
+   // Runs BEFORE choice-count normalization so stripping a self-reference never leaves a 3-option question.
+   if (qObj && qObj.prompt && qObj.answer && entity?.label) {
+      const promptLower = (qObj.prompt || "").toLowerCase();
+      const entityLabelLower = (entity.label || "").trim().toLowerCase();
+
+      const isRelational =
+         promptLower.includes("same continent") ||
+         promptLower.includes("shares the same") ||
+         promptLower.includes("in the same") ||
+         promptLower.includes("shares a border with");
+
+      if (isRelational && entityLabelLower && promptLower.includes(entityLabelLower)) {
+         const hasAlignedImageUrls =
+            Array.isArray(qObj.imageUrls) &&
+            Array.isArray(qObj.choices) &&
+            qObj.imageUrls.length === qObj.choices.length;
+
+         if (qObj.answer.toLowerCase() === entityLabelLower) {
+            const validChoices = (qObj.choices || []).filter(
+               (c: string) => c.toLowerCase() !== entityLabelLower,
+            );
+            if (validChoices.length > 0) {
+               qObj.answer = validChoices[0];
+               if (qObj.explanation) {
+                  qObj.explanation = qObj.explanation.replace(
+                     new RegExp(entity.label, "gi"),
+                     qObj.answer,
+                  );
+               }
+            }
          }
-         if (uniqueChoices.length > 4) {
-            const distractorsOnly = uniqueChoices.filter((c) => c !== qObj.answer).slice(0, 3);
-            qObj.choices = seededShuffle([qObj.answer, ...distractorsOnly], rng);
-         } else if (uniqueChoices.length < 4) {
-            const padded = new Set(uniqueChoices);
-            let fbIdx = 0;
-            while (padded.size < 4 && fbIdx < fallbackPool.length) {
-               const pad = fallbackPool[fbIdx++];
-               if (pad !== qObj.answer) padded.add(pad);
+         if (Array.isArray(qObj.choices)) {
+            if (hasAlignedImageUrls) {
+               const keptPairs = qObj.choices
+                  .map((c: string, idx: number) => ({ choice: c, img: qObj.imageUrls[idx] }))
+                  .filter((p: { choice: string }) => p.choice.toLowerCase() !== entityLabelLower);
+               qObj.choices = keptPairs.map((p: { choice: string }) => p.choice);
+               qObj.imageUrls = keptPairs.map((p: { img: string }) => p.img);
+            } else {
+               qObj.choices = qObj.choices.filter(
+                  (c: string) => c.toLowerCase() !== entityLabelLower,
+               );
             }
-            let padCounter = 1;
-            while (padded.size < 4) {
-               padded.add(`Option ${padCounter++}`);
-            }
-            qObj.choices = seededShuffle(Array.from(padded), rng);
-         } else {
-            qObj.choices = uniqueChoices;
          }
       }
    }
 
-   // ── Misspelling distractor injection (15% chance for non-language multiple choice) ──
-   const isLanguageCategory =
-      category === "english_language" ||
-      category === "english_fundamentals" ||
-      (category ? CATEGORY_SUPER_MAP[category] === "language_arts" : false);
-   if (
-      !isLanguageCategory &&
-      qObj &&
-      qObj.choices &&
-      qObj.choices.length >= 4 &&
-      qObj.answer &&
-      qObj.choices.includes(qObj.answer)
-   ) {
-      const isTrueFalse =
-         qObj.choices.includes("True") && qObj.choices.includes("False");
-      if (!isTrueFalse && rng() < 0.15) {
-         const misspelled = getBelievableMisspelling(qObj.answer, rng);
-         if (
-            misspelled &&
-            misspelled !== qObj.answer &&
-            !qObj.choices.includes(misspelled)
-         ) {
-            const distractorIndices: number[] = [];
-            for (let i = 0; i < qObj.choices.length; i++) {
-               if (qObj.choices[i] !== qObj.answer) {
-                  distractorIndices.push(i);
+   // ── Choice count normalization safety: Ensure strictly 4 options (or 2 for T/F) ──
+   if (qObj && qObj.choices && Array.isArray(qObj.choices)) {
+      const isTrueFalse = qObj.choices.includes("True") && qObj.choices.includes("False");
+      const hasAlignedImageUrls =
+         Array.isArray(qObj.imageUrls) && qObj.imageUrls.length === qObj.choices.length;
+
+      if (!isTrueFalse && qObj.answer) {
+         if (hasAlignedImageUrls) {
+            // Preserve exact 1:1 pairing between choices[i] and imageUrls[i]
+            const seen = new Set<string>();
+            const uniquePairs: Array<{ choice: string; img: string }> = [];
+            for (let idx = 0; idx < qObj.choices.length; idx++) {
+               const c = String(qObj.choices[idx] ?? "").trim();
+               const img = String(qObj.imageUrls[idx] ?? "").trim();
+               if (c && !seen.has(c)) {
+                  seen.add(c);
+                  uniquePairs.push({ choice: c, img });
                }
             }
-            if (distractorIndices.length > 0) {
-               const idxToReplace =
-                  distractorIndices[
-                     Math.floor(rng() * distractorIndices.length)
-                  ];
-               qObj.choices[idxToReplace] = misspelled;
+            const trimmedPairs =
+               uniquePairs.length > 4
+                  ? [
+                       ...uniquePairs.filter((p) => p.choice === qObj.answer),
+                       ...uniquePairs.filter((p) => p.choice !== qObj.answer).slice(0, 3),
+                    ].slice(0, 4)
+                  : uniquePairs;
+            qObj.choices = trimmedPairs.map((p) => p.choice);
+            qObj.imageUrls = trimmedPairs.map((p) => p.img);
+         } else {
+            const isBibleCategory = Boolean(category && category.toLowerCase().includes("bible"));
+            const entityLabelPool = allEntities
+               .map((e: { label?: unknown }) => String(e?.label ?? "").trim())
+               .filter((lbl: string) => lbl && lbl !== qObj.answer);
+            const bibleFallbackPool = [
+               "Book of Thomas",
+               "Genesis",
+               "Exodus",
+               "Leviticus",
+               "Revelation",
+               "Psalms",
+               "Proverbs",
+               "Isaiah",
+               "Matthew",
+               "Mark",
+               "Luke",
+               "John",
+               "Acts",
+               "Romans",
+               "Corinthians",
+            ];
+            const fallbackPool = isBibleCategory
+               ? bibleFallbackPool
+               : seededShuffle(Array.from(new Set(entityLabelPool)), rng);
+            const uniqueChoices = Array.from(new Set(qObj.choices)).filter((c) => Boolean(c));
+            if (!uniqueChoices.includes(qObj.answer)) {
+               uniqueChoices.unshift(qObj.answer);
+            }
+            if (uniqueChoices.length > 4) {
+               const distractorsOnly = uniqueChoices.filter((c) => c !== qObj.answer).slice(0, 3);
+               qObj.choices = seededShuffle([qObj.answer, ...distractorsOnly], rng);
+            } else if (uniqueChoices.length < 4) {
+               const padded = new Set(uniqueChoices);
+               let fbIdx = 0;
+               while (padded.size < 4 && fbIdx < fallbackPool.length) {
+                  const pad = fallbackPool[fbIdx++];
+                  if (pad !== qObj.answer) padded.add(pad);
+               }
+               let padCounter = 1;
+               while (padded.size < 4) {
+                  padded.add(`Option ${padCounter++}`);
+               }
+               qObj.choices = seededShuffle(Array.from(padded), rng);
+            } else {
+               qObj.choices = uniqueChoices;
             }
          }
       }
@@ -277,32 +314,6 @@ function generateQuestion(
             : `${supabaseUrl}/storage/v1/object/public/wordup-questions/${meta.image}`;
       } else if (meta.flag_code) {
          qObj.imageUrl = String(meta.flag_code).toLowerCase();
-      }
-   }
-
-   // ── Relational Tautology Guard: Prevent self-referential choices or answers ──
-   if (qObj && qObj.prompt && qObj.answer && entity?.label) {
-      const promptLower = (qObj.prompt || "").toLowerCase();
-      const entityLabelLower = (entity.label || "").toLowerCase();
-
-      const isRelational = promptLower.includes("same continent") ||
-         promptLower.includes("shares the same") ||
-         promptLower.includes("in the same") ||
-         promptLower.includes("shares a border with");
-
-      if (isRelational) {
-         if (qObj.answer.toLowerCase() === entityLabelLower) {
-            const validChoices = (qObj.choices || []).filter((c: string) => c.toLowerCase() !== entityLabelLower);
-            if (validChoices.length > 0) {
-               qObj.answer = validChoices[0];
-               if (qObj.explanation) {
-                  qObj.explanation = qObj.explanation.replace(new RegExp(entity.label, "gi"), qObj.answer);
-               }
-            }
-         }
-         if (Array.isArray(qObj.choices)) {
-            qObj.choices = qObj.choices.filter((c: string) => c.toLowerCase() !== entityLabelLower);
-         }
       }
    }
 
@@ -423,54 +434,25 @@ function _generateQuestion(
           }
        }
 
-       // flag_same_continent: Pick 1 country from same continent (answerVal) and 3 from different continents (distractors)
-       if (categoryType === "flag_bearer" && template.id === "flag_same_continent") {
-          const continent = meta.continent;
-          const sameContPeers = allEntities.filter(
-             (e) => e.label !== label && e.id !== entity.id && e.metadata?.continent === continent
-          );
-          const diffContPeers = allEntities.filter(
-             (e) => e.label !== label && e.id !== entity.id && e.metadata?.continent && e.metadata.continent !== continent
-          );
-          if (sameContPeers.length >= 1 && diffContPeers.length >= 3) {
-             answerVal = seededShuffle(sameContPeers, rng)[0].label;
-             distractors = seededShuffle(
-                [...new Set(diffContPeers.map((e) => e.label).filter((l) => l !== label && l !== answerVal))],
-                rng
-             ).slice(0, 3);
-             explanationText = `${answerVal} is located in ${continent}, sharing the same continent as ${label}.`;
-          }
+       // flag_pick_image: 2x2 visual flag grid ("Which flag belongs to {label}?")
+       if (categoryType === "flag_bearer" && template.id === "flag_pick_image") {
+          const gridQ = buildFlagGridPickQuestion(entity, allEntities, promptText, rng);
+          if (gridQ) return gridQ;
+          return buildLowPoolFallbackQuestion(entity, "flag_bearer", rng);
        }
 
-       // flag_not_same_continent: Pick 3 countries from target continent (sameCont) and 1 country from another continent (answerVal)
-       // Do not display a flag image because multiple countries are involved
+       // flag_same_continent: 2x2 visual flag grid — 1 flag in same continent (excluding {label}) + 3 flags from other continents
+       if (categoryType === "flag_bearer" && template.id === "flag_same_continent") {
+          const gridQ = buildFlagContinentGridQuestion("same", entity, allEntities, promptText, rng);
+          if (gridQ) return gridQ;
+          return buildLowPoolFallbackQuestion(entity, "flag_bearer", rng);
+       }
+
+       // flag_not_same_continent: 2x2 visual flag grid — 3 flags in target continent + 1 flag from another continent
        if (categoryType === "flag_bearer" && template.id === "flag_not_same_continent") {
-          const continent = meta.continent;
-          const sameContPeers = allEntities.filter(
-             (e) => e.label !== label && e.id !== entity.id && e.metadata?.continent === continent
-          );
-          const diffContPeers = allEntities.filter(
-             (e) => e.label !== label && e.id !== entity.id && e.metadata?.continent && e.metadata.continent !== continent
-          );
-          if (sameContPeers.length >= 2 && diffContPeers.length >= 1) {
-             answerVal = seededShuffle(diffContPeers, rng)[0].label;
-             const sameContLabels = seededShuffle(
-                [...new Set(sameContPeers.map((e) => e.label).filter((l) => l !== answerVal && l !== label))],
-                rng
-             ).slice(0, 3);
-             distractors = sameContLabels;
-             const oddCont = diffContPeers.find((e) => e.label === answerVal)?.metadata?.continent || "another continent";
-             explanationText = `${answerVal} is in ${oddCont}, while the other countries are all located in ${continent}.`;
-             return {
-                type: "definition",
-                prompt: promptText,
-                choices: seededShuffle([...new Set([...sameContLabels, answerVal])], rng),
-                answer: answerVal,
-                explanation: explanationText,
-                imageUrl: undefined,
-                suppress_image: true,
-             };
-          }
+          const gridQ = buildFlagContinentGridQuestion("not_same", entity, allEntities, promptText, rng);
+          if (gridQ) return gridQ;
+          return buildLowPoolFallbackQuestion(entity, "flag_bearer", rng);
        }
 
        // bible_real_book: use fake book names as distractors
@@ -1359,21 +1341,24 @@ serve(async (req) => {
         }
 
        // Mark each entity with its bucket origin for seen-count tracking and normalize continent metadata
-       const NORTH_AMERICA_CODES = new Set(["us", "ca", "mx", "cu", "jm", "ht", "do", "gt", "hn", "sv", "ni", "cr", "pa", "bs", "bb", "bz"]);
        let entityList: any[] = [
           ...comfortEntities.map((e: any) => ({ ...e, _bucket: "comfort" })),
           ...stretchEntities.map((e: any) => ({ ...e, _bucket: "stretch" })),
        ].map((e: any) => {
-          if (e.metadata?.continent && (e.metadata.continent === "Americas" || e.metadata.continent === "America")) {
-             const flagCode = (e.metadata?.flag_code || "").toLowerCase();
-             const cleanContinent = NORTH_AMERICA_CODES.has(flagCode) ? "North America" : "South America";
-             return {
-                ...e,
-                metadata: {
-                   ...e.metadata,
-                   continent: cleanContinent,
-                },
-             };
+          if (e.metadata?.continent) {
+             const cleanContinent = normalizeFlagContinent(
+                e.metadata.continent,
+                e.metadata?.flag_code,
+             );
+             if (cleanContinent && cleanContinent !== e.metadata.continent) {
+                return {
+                   ...e,
+                   metadata: {
+                      ...e.metadata,
+                      continent: cleanContinent,
+                   },
+                };
+             }
           }
           return e;
        });

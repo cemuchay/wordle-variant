@@ -932,7 +932,7 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
       ],
    },
    // ═══════════════════════════════════════════════════════════
-   // FLAG BEARER (8 templates)
+   // FLAG BEARER (11 templates — 100% visual flags & 2x2 grids)
    // ═══════════════════════════════════════════════════════════
    {
       id: "flag_identify",
@@ -949,6 +949,20 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
          "This is the official national flag of {label}.",
       ],
       weight: 15,
+   },
+   {
+      id: "flag_pick_image",
+      category: "flag_bearer",
+      requiredKeys: ["flag_code"],
+      prompts: [
+         "Which flag belongs to {label}?",
+         "Spot the national flag of {label}:",
+         "Select the flag of {label}:",
+      ],
+      explanations: [
+         "That is the official national flag of {label}.",
+      ],
+      weight: 8,
    },
    {
       id: "flag_capital",
@@ -1037,28 +1051,28 @@ export const QUESTION_TEMPLATES: MatrixTemplate[] = [
    {
       id: "flag_same_continent",
       category: "flag_bearer",
-      requiredKeys: ["continent"],
+      requiredKeys: ["continent", "flag_code"],
       prompts: [
-         "Which of the following countries is in the same continent ({continent}) as {label}?",
-         "Which country shares the same continent as {label}?",
+         "Which of these flags is from the same continent ({continent}) as {label}?",
+         "Which flag belongs to a country in the same continent as {label}?",
       ],
       explanations: [
          "Both {label} and the correct answer are located in {continent}.",
       ],
-      weight: 5,
+      weight: 3,
    },
    {
       id: "flag_not_same_continent",
       category: "flag_bearer",
-      requiredKeys: ["continent"],
+      requiredKeys: ["continent", "flag_code"],
       prompts: [
-         "Which of the following countries is NOT in the same continent ({continent}) as the others?",
-         "All of the following countries are in {continent} EXCEPT:",
+         "Which of these flags is NOT from {continent}?",
+         "Three of these flags are from {continent}. Which one is NOT?",
       ],
       explanations: [
          "The correct answer is not located in {continent}.",
       ],
-      weight: 5,
+      weight: 4,
    },
    {
       id: "flag_demonym",

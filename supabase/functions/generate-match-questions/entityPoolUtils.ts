@@ -305,6 +305,252 @@ export function topUpFlagBearerEntities(
    return result;
 }
 
+export const NORTH_AMERICA_ISO2_CODES = new Set([
+   "ag", "bb", "bs", "bz", "ca", "cr", "cu", "dm", "do", "gd",
+   "gt", "hn", "ht", "jm", "kn", "lc", "mx", "ni", "pa", "pr",
+   "sv", "tt", "us", "vc",
+]);
+
+/**
+ * Normalizes raw continent metadata (e.g. "Americas" -> "North America" / "South America",
+ * "Australia" -> "Oceania") so continent grouping never mismatches or mislabels countries.
+ */
+export function normalizeFlagContinent(
+   rawContinent: unknown,
+   flagCode?: unknown,
+): string {
+   const trimmed = String(rawContinent ?? "").trim();
+   if (!trimmed) return "";
+   const lower = trimmed.toLowerCase();
+   if (lower === "americas" || lower === "america") {
+      const code = String(flagCode ?? "").trim().toLowerCase();
+      return NORTH_AMERICA_ISO2_CODES.has(code) ? "North America" : "South America";
+   }
+   if (lower === "australia" || lower === "australia/oceania" || lower === "australasia") {
+      return "Oceania";
+   }
+   return trimmed;
+}
+
+interface NormalizedFlagCandidate {
+   label: string;
+   flagCode: string;
+   continent: string;
+}
+
+const VALID_ISO2_RX = /^[a-z]{2}$/;
+
+function extractFlagCandidates(
+   primaryEntities: readonly RawWordupEntity[],
+   includeFallbackBank: boolean,
+): NormalizedFlagCandidate[] {
+   const seenLabels = new Set<string>();
+   const seenCodes = new Set<string>();
+   const candidates: NormalizedFlagCandidate[] = [];
+
+   const sources = includeFallbackBank
+      ? [primaryEntities, FLAG_BEARER_FALLBACK_ENTITIES]
+      : [primaryEntities];
+
+   for (const source of sources) {
+      for (const e of source) {
+         const label = String(e?.label ?? "").trim();
+         const flagCode = String(e?.metadata?.flag_code ?? "").trim().toLowerCase();
+         if (!label || !VALID_ISO2_RX.test(flagCode)) continue;
+         const labelKey = label.toLowerCase();
+         if (seenLabels.has(labelKey) || seenCodes.has(flagCode)) continue;
+         seenLabels.add(labelKey);
+         seenCodes.add(flagCode);
+         candidates.push({
+            label,
+            flagCode,
+            continent: normalizeFlagContinent(e?.metadata?.continent, flagCode),
+         });
+      }
+   }
+
+   return candidates;
+}
+
+export interface FlagVisualQuestion {
+   type: string;
+   prompt: string;
+   choices: string[];
+   answer: string;
+   explanation: string;
+   imageUrl?: string;
+   imageUrls?: string[];
+   suppress_image?: boolean;
+}
+
+/**
+ * Builds a 2x2 visual flag-grid question: "Which flag belongs to {label}?"
+ * Strictly guarantees 4 distinct countries with 4 aligned 2-letter ISO flag codes,
+ * preferring same-continent peers when available and topping up from built-in flags.
+ */
+export function buildFlagGridPickQuestion(
+   entity: RawWordupEntity,
+   allEntities: readonly RawWordupEntity[],
+   promptText: string,
+   rng: () => number,
+): FlagVisualQuestion | null {
+   const targetLabel = String(entity?.label ?? "").trim();
+   const targetCode = String(entity?.metadata?.flag_code ?? "").trim().toLowerCase();
+   if (!targetLabel || !VALID_ISO2_RX.test(targetCode)) return null;
+
+   const targetContinent = normalizeFlagContinent(entity?.metadata?.continent, targetCode);
+   const targetLabelKey = targetLabel.toLowerCase();
+
+   const allCandidates = extractFlagCandidates(allEntities, true).filter(
+      (c) => c.label.toLowerCase() !== targetLabelKey && c.flagCode !== targetCode,
+   );
+   if (allCandidates.length < 3) return null;
+
+   const sameContPeers = targetContinent
+      ? allCandidates.filter((c) => c.continent === targetContinent)
+      : [];
+
+   const pickedDistractors: NormalizedFlagCandidate[] = [];
+   const usedLabels = new Set<string>([targetLabelKey]);
+   const usedCodes = new Set<string>([targetCode]);
+
+   const drawFrom = (pool: NormalizedFlagCandidate[]) => {
+      for (const c of seededShuffle(pool, rng)) {
+         if (pickedDistractors.length >= 3) break;
+         const lk = c.label.toLowerCase();
+         if (usedLabels.has(lk) || usedCodes.has(c.flagCode)) continue;
+         usedLabels.add(lk);
+         usedCodes.add(c.flagCode);
+         pickedDistractors.push(c);
+      }
+   };
+
+   drawFrom(sameContPeers);
+   if (pickedDistractors.length < 3) {
+      drawFrom(allCandidates);
+   }
+   if (pickedDistractors.length < 3) return null;
+
+   const targetCandidate: NormalizedFlagCandidate = {
+      label: targetLabel,
+      flagCode: targetCode,
+      continent: targetContinent,
+   };
+   const ordered = seededShuffle([targetCandidate, ...pickedDistractors], rng);
+
+   return {
+      type: "definition",
+      prompt: promptText,
+      choices: ordered.map((c) => c.label),
+      answer: targetLabel,
+      explanation: `That is the official national flag of ${targetLabel}.`,
+      imageUrl: undefined,
+      imageUrls: ordered.map((c) => c.flagCode),
+      suppress_image: true,
+   };
+}
+
+/**
+ * Builds a 2x2 visual flag-grid continent question:
+ * - mode === "not_same": 3 distinct flags strictly IN {continent} + 1 distinct flag strictly NOT in {continent}.
+ * - mode === "same":     1 distinct flag strictly IN {continent} (excluding {label}) + 3 distinct flags strictly NOT in {continent}.
+ *
+ * Always tops up from FLAG_BEARER_FALLBACK_ENTITIES if the DB slice is sparse, and returns null
+ * (never a broken or ambiguous 3-choice/double-correct question) if an exotic continent still cannot satisfy the invariant.
+ */
+export function buildFlagContinentGridQuestion(
+   mode: "same" | "not_same",
+   entity: RawWordupEntity,
+   allEntities: readonly RawWordupEntity[],
+   promptText: string,
+   rng: () => number,
+): FlagVisualQuestion | null {
+   const targetLabel = String(entity?.label ?? "").trim();
+   const targetCode = String(entity?.metadata?.flag_code ?? "").trim().toLowerCase();
+   const targetContinent = normalizeFlagContinent(entity?.metadata?.continent, targetCode);
+   if (!targetContinent) return null;
+
+   const targetLabelKey = targetLabel.toLowerCase();
+   const dbPool = extractFlagCandidates(allEntities, false).filter((c) => Boolean(c.continent));
+   const fullPool = extractFlagCandidates(allEntities, true).filter((c) => Boolean(c.continent));
+
+   const isAllowedInPool = (c: NormalizedFlagCandidate): boolean => {
+      if (mode === "same") {
+         // Prompt names {label}, so {label} must never appear as a choice or answer
+         return c.label.toLowerCase() !== targetLabelKey && c.flagCode !== targetCode;
+      }
+      return true;
+   };
+
+   const selectDistinct = (
+      needed: number,
+      predicate: (c: NormalizedFlagCandidate) => boolean,
+      usedLabels: Set<string>,
+      usedCodes: Set<string>,
+   ): NormalizedFlagCandidate[] => {
+      const picked: NormalizedFlagCandidate[] = [];
+      const trySource = (pool: NormalizedFlagCandidate[]) => {
+         for (const c of seededShuffle(pool.filter((item) => isAllowedInPool(item) && predicate(item)), rng)) {
+            if (picked.length >= needed) break;
+            const lk = c.label.toLowerCase();
+            if (usedLabels.has(lk) || usedCodes.has(c.flagCode)) continue;
+            usedLabels.add(lk);
+            usedCodes.add(c.flagCode);
+            picked.push(c);
+         }
+      };
+      trySource(dbPool);
+      if (picked.length < needed) {
+         trySource(fullPool);
+      }
+      return picked;
+   };
+
+   const usedLabels = new Set<string>();
+   const usedCodes = new Set<string>();
+
+   if (mode === "not_same") {
+      // Prompt does not name {label}, so the anchor entity itself is eligible among the 3 target-continent flags
+      const sameCont = selectDistinct(3, (c) => c.continent === targetContinent, usedLabels, usedCodes);
+      const diffCont = selectDistinct(1, (c) => c.continent !== targetContinent, usedLabels, usedCodes);
+      if (sameCont.length < 3 || diffCont.length < 1) return null;
+
+      const odd = diffCont[0];
+      const ordered = seededShuffle([...sameCont, odd], rng);
+      const sameNames = sameCont.map((c) => c.label).join(", ");
+
+      return {
+         type: "definition",
+         prompt: promptText,
+         choices: ordered.map((c) => c.label),
+         answer: odd.label,
+         explanation: `${odd.label} is in ${odd.continent}, while ${sameNames} are in ${targetContinent}.`,
+         imageUrl: undefined,
+         imageUrls: ordered.map((c) => c.flagCode),
+         suppress_image: true,
+      };
+   }
+
+   // mode === "same"
+   const sameCont = selectDistinct(1, (c) => c.continent === targetContinent, usedLabels, usedCodes);
+   const diffCont = selectDistinct(3, (c) => c.continent !== targetContinent, usedLabels, usedCodes);
+   if (sameCont.length < 1 || diffCont.length < 3) return null;
+
+   const match = sameCont[0];
+   const ordered = seededShuffle([match, ...diffCont], rng);
+
+   return {
+      type: "definition",
+      prompt: promptText,
+      choices: ordered.map((c) => c.label),
+      answer: match.label,
+      explanation: `${match.label} is located in ${targetContinent}, sharing a continent with ${targetLabel}.`,
+      imageUrl: undefined,
+      imageUrls: ordered.map((c) => c.flagCode),
+      suppress_image: true,
+   };
+}
+
 const FALLBACK_SKIP_KEYS = new Set([
    "_distractors",
    "_symbolDistractors",
