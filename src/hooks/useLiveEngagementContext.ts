@@ -28,6 +28,11 @@ import {
 } from "../utils/archiveDb";
 import { safeLocalStorage, safeSessionStorage } from "../utils/storage";
 import formatUsername from "../utils/formatUsername";
+import {
+  findStaleMatchIds,
+  getLastActivityAt,
+  isStaleMatch,
+} from "../utils/wordgrid/staleMatches";
 
 interface UseLiveEngagementContextParams {
   userId?: string | null;
@@ -100,6 +105,68 @@ function resolveRecommendedWordUpTopic(): RecommendedWordUpTopic {
 }
 
 /**
+ * Returns true if a challenge (or a player's active LIVE attempt on it) has
+ * expired or timed out and must NOT be recommended or counted as playable.
+ */
+export function isChallengeExpiredOrTimedOut(
+  participationOrChallenge: any,
+  nowMs: number = Date.now(),
+): boolean {
+  const ch = participationOrChallenge?.challenge || participationOrChallenge;
+  if (!ch) return true;
+
+  if (ch.expires_at) {
+    const expMs = Date.parse(ch.expires_at);
+    if (!Number.isNaN(expMs) && expMs <= nowMs) {
+      return true;
+    }
+  }
+
+  const status = participationOrChallenge?.status;
+  if (status === "timed_out" || status === "completed" || status === "declined") {
+    return true;
+  }
+
+  // LIVE challenges with a max_time (minutes) time out once started_at + max_time has elapsed,
+  // even if the DB row is still marked 'playing' because the player left before finishing.
+  const maxTimeMin = Number(ch.max_time);
+  const startedAt = participationOrChallenge?.started_at;
+  if (
+    status === "playing" &&
+    ch.mode === "LIVE" &&
+    Number.isFinite(maxTimeMin) &&
+    maxTimeMin > 0 &&
+    startedAt
+  ) {
+    const startMs = Date.parse(startedAt);
+    if (!Number.isNaN(startMs) && nowMs - startMs >= maxTimeMin * 60 * 1000) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Filters out abandoned/completed/stale (>7 days inactive) WordGrid matches
+ * and orders active turns by most recent activity first.
+ */
+export function filterFreshWordGridMatches(
+  rows: any[],
+  nowMs: number = Date.now(),
+  limit = 6,
+): any[] {
+  return (rows || [])
+    .filter((m: any) => m && m.status === "active" && !isStaleMatch(m, nowMs))
+    .sort((a: any, b: any) => {
+      const aTime = Date.parse(getLastActivityAt(a) || a.created_at || "") || 0;
+      const bTime = Date.parse(getLastActivityAt(b) || b.created_at || "") || 0;
+      return bTime - aTime;
+    })
+    .slice(0, limit);
+}
+
+/**
  * Aggregates real-time pending turns, active marathons, WordUp topic affinity,
  * missed archive puzzles, and leaderboard proximity into a single LiveEngagementContext
  * consumed by VictorySplashOverlay, PostGameHub, and EngagementNudgeHost.
@@ -149,13 +216,17 @@ export function useLiveEngagementContext({
     }
 
     try {
+      const fetchNowMs = Date.now();
       const [wgRes, wuRes] = await Promise.all([
         supabase
           .from("wordgrid_matches")
-          .select("id, player1_id, player2_id, players_data, p1_score, p2_score, grid_size, is_bot_match, bot_difficulty, current_turn, status")
+          .select(
+            "id, player1_id, player2_id, players_data, p1_score, p2_score, grid_size, is_bot_match, bot_difficulty, current_turn, status, moves, last_move_at, created_at",
+          )
           .eq("status", "active")
           .eq("current_turn", userId)
-          .limit(6),
+          .order("created_at", { ascending: false })
+          .limit(20),
         supabase
           .from("wordup_async_matches")
           .select("id, category, player1_id, player2_id, p1_answered, p2_answered, status")
@@ -165,7 +236,20 @@ export function useLiveEngagementContext({
       ]);
 
       if (!wgRes.error && Array.isArray(wgRes.data)) {
-        const mappedWg: PendingWordGridTurn[] = wgRes.data.map((m: any) => {
+        // Auto-cancel client-owned stale (>7d) matches so they stop reappearing
+        const staleIds = findStaleMatchIds(wgRes.data);
+        if (staleIds.length > 0) {
+          void supabase
+            .from("wordgrid_matches")
+            .update({
+              status: "abandoned",
+              completed_at: new Date(fetchNowMs).toISOString(),
+            })
+            .in("id", staleIds);
+        }
+
+        const freshWgRows = filterFreshWordGridMatches(wgRes.data, fetchNowMs, 6);
+        const mappedWg: PendingWordGridTurn[] = freshWgRows.map((m: any) => {
           const isBot = Boolean(m.is_bot_match);
           let opponentName = isBot ? `AI (${(m.bot_difficulty || "normal").toUpperCase()})` : "Opponent";
           let opponentAvatar: string | null = null;
@@ -237,7 +321,14 @@ export function useLiveEngagementContext({
     const t = setTimeout(() => {
       void fetchPendingGames();
     }, 0);
-    return () => clearTimeout(t);
+    // Periodically refresh reference clock so expiring/timing-out challenges drop off automatically
+    const clockInterval = setInterval(() => {
+      setNowRefMs(Date.now());
+    }, 60_000);
+    return () => {
+      clearTimeout(t);
+      clearInterval(clockInterval);
+    };
   }, [fetchPendingGames, isTabVisible]);
 
   // Keep pending lists fresh via lightweight realtime listener
@@ -307,15 +398,15 @@ export function useLiveEngagementContext({
     };
   }, [todayDate, isDailyCompleted]);
 
-  // Pending 1v1 / custom non-marathon challenges
+  // Pending 1v1 / custom non-marathon challenges (excludes expired & timed-out LIVE attempts)
   const pendingChallenges: PendingChallengeItem[] = useMemo(() => {
     return (myChallenges || [])
       .filter((c: any) => {
         const ch = c?.challenge;
         if (!ch || ch.is_bot_marathon || ch.is_marathon) return false;
         const activeStatus = c.status === "pending" || c.status === "playing";
-        const notExpired = !ch.expires_at || new Date(ch.expires_at).getTime() > nowRefMs;
-        return activeStatus && notExpired;
+        if (!activeStatus) return false;
+        return !isChallengeExpiredOrTimedOut(c, nowRefMs);
       })
       .map((c: any) => ({
         challengeId: String(c.challenge?.id || c.challenge_id),
@@ -338,6 +429,10 @@ export function useLiveEngagementContext({
       .map((item: any): ActiveMarathonLiveItem | null => {
         const raw = item?.challenge || item;
         if (!raw?.id) return null;
+        if (raw.expires_at) {
+          const expMs = Date.parse(raw.expires_at);
+          if (!Number.isNaN(expMs) && expMs <= nowRefMs) return null;
+        }
 
         const participants: any[] = raw.participants || [];
         const myPart =
@@ -383,7 +478,7 @@ export function useLiveEngagementContext({
     // Prefer an active marathon that still has unplayed games today over one already finished
     const playable = evaluated.find((m) => !m.hasJoined || m.hasUnlockedUnplayed);
     return playable || evaluated[0];
-  }, [activeDailyMarathons, myChallenges, userId, todayDate]);
+  }, [activeDailyMarathons, myChallenges, userId, todayDate, nowRefMs]);
 
   // Zero-cost Leaderboard proximity from already-cached today's leaderboard
   const leaderboardProximity: LeaderboardProximity | null = useMemo(() => {

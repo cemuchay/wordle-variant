@@ -98,16 +98,32 @@ export const useChallengeStatus = (userId: string | undefined) => {
 
          const { data, error } = await supabase
             .from("challenge_participants")
-            .select("challenge_id, status, challenge:challenges(expires_at)")
+            .select(
+               "challenge_id, status, started_at, challenge:challenges(expires_at, mode, max_time)",
+            )
             .eq("user_id", userId);
 
          if (error) throw error;
 
+         const nowMs = Date.now();
          const unread = data.filter(
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (c: any) =>
-               (c.status === "pending" || c.status === "playing") &&
-               new Date(c.challenge.expires_at) > new Date(),
+            (c: any) => {
+               if (c.status !== "pending" && c.status !== "playing") return false;
+               const ch = c.challenge;
+               if (!ch) return false;
+               if (ch.expires_at && Date.parse(ch.expires_at) <= nowMs) return false;
+               if (
+                  c.status === "playing" &&
+                  ch.mode === "LIVE" &&
+                  Number(ch.max_time) > 0 &&
+                  c.started_at &&
+                  nowMs - Date.parse(c.started_at) >= Number(ch.max_time) * 60 * 1000
+               ) {
+                  return false;
+               }
+               return true;
+            },
          ).length;
 
          const result = {
