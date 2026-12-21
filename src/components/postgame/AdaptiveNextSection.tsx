@@ -292,17 +292,17 @@ export const AdaptiveNextSection: React.FC<AdaptiveNextSectionProps> = ({
       : null;
 
   return (
-    <div className="w-full space-y-2.5" data-testid="adaptive-next-section">
+    <div className="w-full max-w-full min-w-0 overflow-x-hidden space-y-2.5" data-testid="adaptive-next-section">
       {/* 1. Live "Waiting on You" Strip (Only renders when real pending turns/invites exist) */}
       {pendingPills.length > 0 && (
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 min-w-0 w-full">
           <div className="flex items-center justify-between px-1">
             <span className="text-[10px] font-bold uppercase tracking-widest text-white/55 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               Waiting on you
             </span>
           </div>
-          <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-0.5">
+          <div className="flex items-center gap-2 w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain touch-pan-x scrollbar-hide pb-0.5">
             {pendingPills.map((pill) => (
               <button
                 key={pill.id}
@@ -418,7 +418,7 @@ export const AdaptiveNextSection: React.FC<AdaptiveNextSectionProps> = ({
                           onOpenMarathonLobby?.(liveContext.activeMarathon.challengeId);
                         }
                       }}
-                      className={`px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-1.5 transition-all ${
+                      className={`min-w-0 overflow-hidden px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-1.5 transition-all ${
                         g.isCompleted
                           ? "bg-emerald-500/10 border-emerald-400/25 text-emerald-200 cursor-pointer"
                           : isPlayable
@@ -450,7 +450,7 @@ export const AdaptiveNextSection: React.FC<AdaptiveNextSectionProps> = ({
 
       {/* 3. Adaptive 2-Up Discovery Grid (Slots #2 & #3 — Keeps WordGrid, WordUp, Archive, Challenges 1 Tap Away) */}
       {(discoveryRecs.length > 0 || isGuestGame) && (
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 w-full min-w-0">
           {discoveryRecs.map((rec) => {
             const style = getAccentStyles(rec.accent);
             return (
@@ -459,9 +459,9 @@ export const AdaptiveNextSection: React.FC<AdaptiveNextSectionProps> = ({
                 type="button"
                 data-testid={`discovery-rec-${rec.armId}`}
                 onClick={() => onLaunchRecommendation(rec)}
-                className={`p-3 rounded-2xl bg-[#16171d]/90 border ${style.miniBorder} transition-all duration-200 shadow-lg group cursor-pointer active:scale-98 text-left flex flex-col justify-between gap-2 min-h-[86px]`}
+                className={`min-w-0 overflow-hidden p-3 rounded-2xl bg-[#16171d]/90 border ${style.miniBorder} transition-all duration-200 shadow-lg group cursor-pointer active:scale-98 text-left flex flex-col justify-between gap-2 min-h-[86px]`}
               >
-                <div className="flex items-center justify-between gap-1.5 w-full">
+                <div className="flex items-center justify-between gap-1.5 w-full min-w-0">
                   <div
                     className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${style.iconBg}`}
                   >
@@ -476,7 +476,7 @@ export const AdaptiveNextSection: React.FC<AdaptiveNextSectionProps> = ({
                   )}
                 </div>
 
-                <div className="min-w-0">
+                <div className="w-full min-w-0">
                   <h5 className="text-xs font-extrabold text-white leading-tight truncate">
                     {rec.title}
                   </h5>
@@ -492,7 +492,7 @@ export const AdaptiveNextSection: React.FC<AdaptiveNextSectionProps> = ({
             <button
               type="button"
               onClick={onReturnHome}
-              className="p-3 rounded-2xl bg-[#16171d]/90 border border-indigo-500/30 hover:border-indigo-400/50 transition-all shadow-lg group cursor-pointer active:scale-98 text-left flex flex-col justify-between gap-2 min-h-[86px]"
+              className="min-w-0 overflow-hidden p-3 rounded-2xl bg-[#16171d]/90 border border-indigo-500/30 hover:border-indigo-400/50 transition-all shadow-lg group cursor-pointer active:scale-98 text-left flex flex-col justify-between gap-2 min-h-[86px]"
             >
               <div className="w-8 h-8 rounded-xl bg-indigo-500/20 border border-indigo-400/35 text-indigo-300 flex items-center justify-center">
                 <Home size={15} />

@@ -142,7 +142,7 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
 
   const triviaAndShareRow = (
     <div
-      className={`grid gap-3 items-stretch ${
+      className={`grid gap-3 items-stretch min-w-0 w-full ${
         isGuestMode || hideShareCard
           ? "grid-cols-1 max-w-xl mx-auto w-full"
           : "grid-cols-1 md:grid-cols-2"
@@ -176,7 +176,7 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
   );
 
   const statsAndLeaderboardRow = !isGuestMode ? (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start min-w-0 w-full">
       <StreakMilestoneCard stats={stats} guesses={guesses} isWon={isWon} />
       <MiniLeaderboardSnapshot onOpenLeaderboard={() => onNavigate("leaderboard")} />
     </div>
@@ -187,10 +187,10 @@ export const PostGameHub: React.FC<PostGameHubProps> = ({
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: "easeOut" }}
-      className="w-full mx-auto flex flex-col space-y-3 pb-10 md:pb-2 pt-1 px-1 text-white"
+      className="w-full max-w-full min-w-0 overflow-x-hidden mx-auto flex flex-col space-y-3 pb-10 md:pb-2 pt-1 px-1 text-white"
     >
       {/* Adaptive Continuation Hub (Top Priority on both Mobile & Desktop) */}
-      <div>
+      <div className="w-full min-w-0">
         {liveEngagementContext && onLaunchRecommendation ? (
           <AdaptiveNextSection
             liveContext={liveEngagementContext}

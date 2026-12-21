@@ -140,13 +140,13 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
   });
 
   return (
-    <div className="mobile-gameplay-layout flex-1 flex flex-col justify-between min-h-0 w-full px-1.5 pb-1 gap-1.5">
+    <div className="mobile-gameplay-layout flex-1 flex flex-col justify-between min-h-0 min-w-0 w-full max-w-full overflow-x-hidden px-1.5 pb-1 gap-1.5">
       {/* 1. Active Playing Mode */}
       {!isFinished && (
         <>
           <div
             ref={containerRef}
-            className="flex-1 flex flex-col items-center justify-center min-h-0 w-full relative overflow-y-auto scrollbar-hide"
+            className="flex-1 flex flex-col items-center justify-center min-h-0 min-w-0 w-full max-w-full relative overflow-y-auto overflow-x-hidden overscroll-x-none scrollbar-hide"
           >
             <div className="relative grid-wrapper-parent shrink-0 py-1">
               <NewGrid
@@ -202,10 +202,10 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
       {isFinished && (
         <div
           ref={containerRef}
-          className="flex-1 min-h-0 w-full overflow-y-auto scrollbar-thin flex flex-col items-center justify-start gap-3 px-1 pt-1 pb-4"
+          className="flex-1 min-h-0 min-w-0 w-full max-w-full overflow-y-auto overflow-x-hidden overscroll-x-none touch-pan-y scrollbar-thin flex flex-col items-center justify-start gap-3 px-1 pt-1 pb-4"
         >
           {/* Collapsible Victory Board Card (Collapsed by default on mobile post-game) */}
-          <div className="shrink-0 w-full max-w-sm flex flex-col items-center bg-slate-900/60 border border-white/10 rounded-2xl p-2.5 shadow-lg backdrop-blur-md">
+          <div className="shrink-0 w-full max-w-sm min-w-0 flex flex-col items-center bg-slate-900/60 border border-white/10 rounded-2xl p-2.5 shadow-lg backdrop-blur-md">
             <div className="w-full flex items-center justify-between gap-2 px-2 py-1">
               <button
                 type="button"
@@ -300,7 +300,7 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
           </div>
 
           {/* Post-Game Hub Cards */}
-          <div className="w-full max-w-sm">
+          <div className="w-full max-w-sm min-w-0">
             <PostGameHub
               word={targetWord}
               guesses={guesses}

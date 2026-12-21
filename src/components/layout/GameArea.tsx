@@ -396,7 +396,7 @@ export const GameArea = ({
     };
 
     return (
-        <div className="gameplay-container flex-1 flex flex-col min-h-0 w-full relative">
+        <div className="gameplay-container flex-1 flex flex-col min-h-0 min-w-0 w-full max-w-full overflow-x-hidden relative">
             {isDesktop ? (
                 <DesktopGameLayout {...sharedProps} />
             ) : (

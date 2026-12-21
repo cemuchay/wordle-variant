@@ -62,6 +62,7 @@ html, body {
   padding: 0;
   background-color: #121213;
   overflow: hidden;
+  overscroll-behavior-x: none;
 }
 
 #root {
