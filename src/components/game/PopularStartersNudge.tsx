@@ -2,7 +2,7 @@ import React, { memo, useEffect, useState } from 'react';
 import { X, Zap } from 'lucide-react';
 import {
   fetchPopularStarters,
-  getInitialStartersSync,
+  getCachedStartersSync,
 } from '../../services/popularStartersService';
 
 interface PopularStartersNudgeProps {
@@ -14,30 +14,49 @@ interface PopularStartersNudgeProps {
   variant?: 'overlay' | 'card';
 }
 
+const SKELETON_SLOTS = [0, 1, 2] as const;
+
+function getSkeletonPillWidthClass(wordLength: number): string {
+  if (wordLength <= 4) return 'w-[58px]';
+  if (wordLength === 5) return 'w-[68px]';
+  if (wordLength === 6) return 'w-[78px]';
+  return 'w-[88px]';
+}
+
 export const PopularStartersNudge: React.FC<PopularStartersNudgeProps> = memo(
   ({ wordLength, date, visible, onSelectStarter, onDismiss, variant = 'overlay' }) => {
-    const [starters, setStarters] = useState<string[]>(() =>
-      getInitialStartersSync(wordLength, date),
-    );
+    const scopeKey = `${date || ''}:${wordLength}`;
+    const cachedSync = getCachedStartersSync(wordLength, date);
+
+    const [fetchedState, setFetchedState] = useState<{
+      scopeKey: string;
+      words: string[];
+    } | null>(null);
+
+    const starters =
+      cachedSync ??
+      (fetchedState?.scopeKey === scopeKey ? fetchedState.words : null);
+    const isLoading = starters === null;
 
     useEffect(() => {
+      if (!visible || cachedSync !== null) return;
       let active = true;
-      setStarters(getInitialStartersSync(wordLength, date));
-
-      if (!visible) return;
 
       fetchPopularStarters(wordLength, date).then((words) => {
         if (active && words.length > 0) {
-          setStarters(words);
+          setFetchedState({ scopeKey, words });
         }
       });
 
       return () => {
         active = false;
       };
-    }, [wordLength, date, visible]);
+    }, [wordLength, date, visible, scopeKey, cachedSync]);
 
-    if (!visible || starters.length === 0) return null;
+    if (!visible) return null;
+    if (!isLoading && starters.length === 0) return null;
+
+    const skeletonWidth = getSkeletonPillWidthClass(wordLength);
 
     const content = (
       <div
@@ -49,7 +68,10 @@ export const PopularStartersNudge: React.FC<PopularStartersNudgeProps> = memo(
       >
         <div className="w-full flex items-center justify-between gap-3">
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-white/60 tracking-tight">
-            <Zap size={12} className="text-emerald-400/90 shrink-0" />
+            <Zap
+              size={12}
+              className={`text-emerald-400/90 shrink-0 ${isLoading ? 'animate-pulse' : ''}`}
+            />
             <span>Try a starter</span>
           </div>
           {onDismiss && (
@@ -71,24 +93,38 @@ export const PopularStartersNudge: React.FC<PopularStartersNudgeProps> = memo(
               ? 'grid grid-cols-3 gap-1.5 w-full'
               : 'flex items-center justify-center gap-1.5 flex-wrap sm:flex-nowrap'
           }
+          aria-busy={isLoading}
         >
-          {starters.map((word) => (
-            <button
-              key={word}
-              type="button"
-              onClick={(e) => {
-                onSelectStarter(word);
-                e.currentTarget.blur();
-              }}
-              className={
-                variant === 'card'
-                  ? 'h-9 px-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] active:scale-95 border border-white/[0.1] text-[12px] font-bold font-mono tracking-[0.1em] text-white transition-all duration-150 cursor-pointer flex items-center justify-center truncate'
-                  : 'px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] active:scale-95 border border-white/[0.11] text-[12px] font-bold font-mono tracking-[0.12em] text-white transition-all duration-150 cursor-pointer whitespace-nowrap'
-              }
-            >
-              {word}
-            </button>
-          ))}
+          {isLoading
+            ? SKELETON_SLOTS.map((slot) => (
+                <div
+                  key={slot}
+                  data-testid="starter-loading-pill"
+                  aria-hidden="true"
+                  className={
+                    variant === 'card'
+                      ? 'h-9 w-full rounded-xl bg-white/[0.07] border border-white/[0.08] animate-pulse'
+                      : `h-[30px] ${skeletonWidth} rounded-xl bg-white/[0.08] border border-white/[0.09] animate-pulse`
+                  }
+                />
+              ))
+            : starters.map((word) => (
+                <button
+                  key={word}
+                  type="button"
+                  onClick={(e) => {
+                    onSelectStarter(word);
+                    e.currentTarget.blur();
+                  }}
+                  className={
+                    variant === 'card'
+                      ? 'h-9 px-1.5 rounded-xl bg-white/[0.07] hover:bg-white/[0.15] active:scale-95 border border-white/[0.1] text-[12px] font-bold font-mono tracking-[0.1em] text-white transition-all duration-150 cursor-pointer flex items-center justify-center truncate animate-in fade-in duration-150'
+                      : 'px-2.5 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.16] active:scale-95 border border-white/[0.11] text-[12px] font-bold font-mono tracking-[0.12em] text-white transition-all duration-150 cursor-pointer whitespace-nowrap animate-in fade-in duration-150'
+                  }
+                >
+                  {word}
+                </button>
+              ))}
         </div>
       </div>
     );

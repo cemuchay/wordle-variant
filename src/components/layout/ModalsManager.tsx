@@ -23,6 +23,7 @@ import { useEngagementNudge } from '../../hooks/useEngagementNudge';
 import { useChallengeStore } from '../../store/useChallengeStore';
 import { setActiveSection } from '../../lib/telemetry';
 import { StreakMilestoneModal } from '../StreakMilestoneModal';
+import { LazyErrorBoundary } from '../common/LazyErrorBoundary';
 import type { LiveEngagementContext, RankedRecommendation } from '../../lib/engagement/types';
 
 interface ModalsManagerProps {
@@ -207,165 +208,222 @@ export const ModalsManager = ({
         }
     }, []);
 
+    const shouldShowAnnouncementModal = Boolean(
+        (isAnnouncementOpen && currentAnnouncement) ||
+        (isPollAnnouncementOpen && activePoll) ||
+        (isChallengeAnnouncementOpen && marathonChallenge)
+    );
+
+    const activeUserModalKey = [
+        gameContext.user && modals.isSettingsOpen ? 'settings' : '',
+        modals.isInfoOpen ? 'info' : '',
+        modals.isStatsOpen ? 'stats' : '',
+        modals.isChallengeOpen ? 'challenge' : '',
+        modals.isNotificationsOpen ? 'notifications' : '',
+        modals.isAuthOpen ? 'auth' : '',
+        modals.isPreviousWordsOpen ? 'prev-words' : '',
+        modals.isWordLookupOpen ? 'word-lookup' : '',
+        viewedProfileId ? `profile:${viewedProfileId}` : '',
+    ].filter(Boolean).join('|');
+
+    const closeAllUserModals = () => {
+        if (modals.isSettingsOpen) actions.setSettingsOpen(false);
+        if (modals.isInfoOpen) actions.setInfoOpen(false);
+        if (modals.isStatsOpen) actions.setStatsOpen(false);
+        if (modals.isChallengeOpen) actions.setChallengeOpen(false);
+        if (modals.isNotificationsOpen) actions.setNotificationsOpen(false);
+        if (modals.isAuthOpen) actions.setAuthOpen(false);
+        if (modals.isPreviousWordsOpen) actions.setPreviousWordsOpen?.(false);
+        if (modals.isWordLookupOpen) actions.setWordLookupOpen?.(false);
+        if (viewedProfileId) setViewedProfileId(null);
+    };
+
     return (
-        <Suspense fallback={null}>
-            {(currentAnnouncement || activePoll || marathonChallenge) && (
-                <AnnouncementModal
-                    isOpen={isAnnouncementOpen || isPollAnnouncementOpen || isChallengeAnnouncementOpen}
-                    announcement={currentAnnouncement}
-                    activePoll={activePoll}
-                    marathonChallenge={marathonChallenge}
-                    marathonParticipation={marathonParticipation}
-                    marathonGamesState={marathonGamesState}
-                    hasJoinedChallenge={hasJoinedChallenge}
-                    isJoiningChallenge={isJoiningMarathon}
-                    joinChallengeError={marathonJoinError}
-                    isDailyGameOver={gameContext.isGameOver}
-                    onJoinChallenge={joinMarathonNow}
-                    onLaunchMarathonGame={(challengeObj: any, participationObj: any, gameIndex: number) => {
-                        const rawChallenge = challengeObj?.challenge || challengeObj;
-                        if (rawChallenge && participationObj) {
-                            useChallengeStore.getState().launchMarathonGame({
-                                challenge: rawChallenge,
-                                participation: participationObj,
-                                gameIndex,
-                            });
-                            actions.setSelectedChallengeId?.(rawChallenge.id);
-                        }
-                        dismissChallengeAnnouncement();
-                        actions.setChallengeOpen(true);
-                    }}
-                    onPlayChallenge={(challengeObj: any) => {
-                        const rawChallenge = challengeObj?.challenge || challengeObj;
-                        if (rawChallenge?.id) {
-                            actions.setSelectedChallengeId?.(rawChallenge.id);
-                        }
-                        dismissChallengeAnnouncement();
-                        actions.setChallengeOpen(true);
-                    }}
-                    currentUserId={gameContext.user?.id}
-                    currentUserProfile={gameContext.user ? {
-                        id: gameContext.user.id,
-                        username: gameContext.user.user_metadata?.username || 'Player',
-                        avatar_url: gameContext.user.user_metadata?.avatar_url || '',
-                    } : undefined}
-                    onClose={() => {
-                        if (isAnnouncementOpen) markAsRead();
-                        if (isPollAnnouncementOpen) markPollSeenToday();
-                        if (isChallengeAnnouncementOpen) dismissChallengeAnnouncement();
-                    }}
-                />
-            )}
-            {activeEngagementNudge && (
-                <EngagementNudgeHost
-                    nudge={activeEngagementNudge}
-                    activeMarathon={nudgeMarathonItem}
-                    todayDate={gameContext.date}
-                    isJoiningMarathon={isJoiningMarathon}
-                    joinMarathonError={marathonJoinError}
-                    onJoinMarathon={joinMarathonNow}
-                    onAcceptRecommendation={(rec: RankedRecommendation) => {
-                        acceptEngagementNudge(rec);
-                        onLaunchRecommendation?.(rec, 'active_popup');
-                    }}
-                    onLaunchMarathonGame={(challengeObj: any, participationObj: any, gameIndex: number) => {
-                        const rawChallenge = challengeObj?.challenge || challengeObj;
-                        if (rawChallenge && participationObj) {
-                            useChallengeStore.getState().launchMarathonGame({
-                                challenge: rawChallenge,
-                                participation: participationObj,
-                                gameIndex,
-                            });
-                            actions.setSelectedChallengeId?.(rawChallenge.id);
-                        }
-                        actions.setChallengeOpen(true);
-                    }}
-                    onOpenMarathonLobby={(challengeId: string) => {
-                        actions.setSelectedChallengeId?.(challengeId);
-                        actions.setChallengeOpen(true);
-                    }}
-                    onDismiss={dismissEngagementNudge}
-                />
-            )}
-            {gameContext.user && modals.isSettingsOpen && (
-                <SettingsModal
-                    isOpen={modals.isSettingsOpen}
-                    onClose={() => actions.setSettingsOpen(false)}
-                />
-            )}
+        <>
+            <LazyErrorBoundary
+                name="AnnouncementModal"
+                silent
+                resetKey={shouldShowAnnouncementModal ? `${currentAnnouncement?.id ?? ''}:${activePoll?.id ?? ''}:${marathonChallenge?.id ?? ''}` : 'closed'}
+            >
+                <Suspense fallback={null}>
+                    {shouldShowAnnouncementModal && (
+                        <AnnouncementModal
+                            isOpen={true}
+                            announcement={currentAnnouncement}
+                            activePoll={activePoll}
+                            marathonChallenge={marathonChallenge}
+                            marathonParticipation={marathonParticipation}
+                            marathonGamesState={marathonGamesState}
+                            hasJoinedChallenge={hasJoinedChallenge}
+                            isJoiningChallenge={isJoiningMarathon}
+                            joinChallengeError={marathonJoinError}
+                            isDailyGameOver={gameContext.isGameOver}
+                            onJoinChallenge={joinMarathonNow}
+                            onLaunchMarathonGame={(challengeObj: any, participationObj: any, gameIndex: number) => {
+                                const rawChallenge = challengeObj?.challenge || challengeObj;
+                                if (rawChallenge && participationObj) {
+                                    useChallengeStore.getState().launchMarathonGame({
+                                        challenge: rawChallenge,
+                                        participation: participationObj,
+                                        gameIndex,
+                                    });
+                                    actions.setSelectedChallengeId?.(rawChallenge.id);
+                                }
+                                dismissChallengeAnnouncement();
+                                actions.setChallengeOpen(true);
+                            }}
+                            onPlayChallenge={(challengeObj: any) => {
+                                const rawChallenge = challengeObj?.challenge || challengeObj;
+                                if (rawChallenge?.id) {
+                                    actions.setSelectedChallengeId?.(rawChallenge.id);
+                                }
+                                dismissChallengeAnnouncement();
+                                actions.setChallengeOpen(true);
+                            }}
+                            currentUserId={gameContext.user?.id}
+                            currentUserProfile={gameContext.user ? {
+                                id: gameContext.user.id,
+                                username: gameContext.user.user_metadata?.username || 'Player',
+                                avatar_url: gameContext.user.user_metadata?.avatar_url || '',
+                            } : undefined}
+                            onClose={() => {
+                                if (isAnnouncementOpen) markAsRead();
+                                if (isPollAnnouncementOpen) markPollSeenToday();
+                                if (isChallengeAnnouncementOpen) dismissChallengeAnnouncement();
+                            }}
+                        />
+                    )}
+                </Suspense>
+            </LazyErrorBoundary>
 
-            {modals.isInfoOpen && (
-                <InfoModal
-                    isOpen={modals.isInfoOpen}
-                    onClose={() => actions.setInfoOpen(false)}
-                />
-            )}
+            <LazyErrorBoundary
+                name="EngagementNudgeHost"
+                silent
+                resetKey={activeEngagementNudge ? `${activeEngagementNudge.armId}:${activeEngagementNudge.mode}` : 'closed'}
+            >
+                <Suspense fallback={null}>
+                    {activeEngagementNudge && (
+                        <EngagementNudgeHost
+                            nudge={activeEngagementNudge}
+                            activeMarathon={nudgeMarathonItem}
+                            todayDate={gameContext.date}
+                            isJoiningMarathon={isJoiningMarathon}
+                            joinMarathonError={marathonJoinError}
+                            onJoinMarathon={joinMarathonNow}
+                            onAcceptRecommendation={(rec: RankedRecommendation) => {
+                                acceptEngagementNudge(rec);
+                                onLaunchRecommendation?.(rec, 'active_popup');
+                            }}
+                            onLaunchMarathonGame={(challengeObj: any, participationObj: any, gameIndex: number) => {
+                                const rawChallenge = challengeObj?.challenge || challengeObj;
+                                if (rawChallenge && participationObj) {
+                                    useChallengeStore.getState().launchMarathonGame({
+                                        challenge: rawChallenge,
+                                        participation: participationObj,
+                                        gameIndex,
+                                    });
+                                    actions.setSelectedChallengeId?.(rawChallenge.id);
+                                }
+                                actions.setChallengeOpen(true);
+                            }}
+                            onOpenMarathonLobby={(challengeId: string) => {
+                                actions.setSelectedChallengeId?.(challengeId);
+                                actions.setChallengeOpen(true);
+                            }}
+                            onDismiss={dismissEngagementNudge}
+                        />
+                    )}
+                </Suspense>
+            </LazyErrorBoundary>
 
-            {modals.isStatsOpen && (
-                <StatsModal
-                    isOpen={modals.isStatsOpen}
-                    stats={gameContext.stats}
-                    onClose={() => actions.setStatsOpen(false)}
-                    user={gameContext.user}
-                    isGameOver={gameContext.isGameOver}
-                    initialTab={statsActiveTab}
-                    initialCommentTarget={initialCommentTarget}
-                />
-            )}
+            <LazyErrorBoundary
+                name="UserModals"
+                resetKey={activeUserModalKey}
+                onDismiss={closeAllUserModals}
+            >
+                <Suspense fallback={null}>
+                    {gameContext.user && modals.isSettingsOpen && (
+                        <SettingsModal
+                            isOpen={modals.isSettingsOpen}
+                            onClose={() => actions.setSettingsOpen(false)}
+                        />
+                    )}
 
-            {modals.isChallengeOpen && (
-                <ChallengeModal
-                    isOpen={modals.isChallengeOpen}
-                    onClose={() => actions.setChallengeOpen(false)}
-                    user={gameContext.user}
-                    onChallengeCreated={onChallengeCreated}
-                    initialChallengeId={initialChallengeId || new URLSearchParams(window.location.search).get('challenge')}
-                />
-            )}
+                    {modals.isInfoOpen && (
+                        <InfoModal
+                            isOpen={modals.isInfoOpen}
+                            onClose={() => actions.setInfoOpen(false)}
+                        />
+                    )}
 
-            {modals.isNotificationsOpen && (
-                <NotificationModal />
-            )}
+                    {modals.isStatsOpen && (
+                        <StatsModal
+                            isOpen={modals.isStatsOpen}
+                            stats={gameContext.stats}
+                            onClose={() => actions.setStatsOpen(false)}
+                            user={gameContext.user}
+                            isGameOver={gameContext.isGameOver}
+                            initialTab={statsActiveTab}
+                            initialCommentTarget={initialCommentTarget}
+                        />
+                    )}
 
-            {modals.isAuthOpen && (
-                <AuthModal
-                    isOpen={modals.isAuthOpen}
-                    onClose={() => actions.setAuthOpen(false)}
-                />
-            )}
+                    {modals.isChallengeOpen && (
+                        <ChallengeModal
+                            isOpen={modals.isChallengeOpen}
+                            onClose={() => actions.setChallengeOpen(false)}
+                            user={gameContext.user}
+                            onChallengeCreated={onChallengeCreated}
+                            initialChallengeId={initialChallengeId || new URLSearchParams(window.location.search).get('challenge')}
+                        />
+                    )}
 
-            {modals.isPreviousWordsOpen && actions.setPreviousWordsOpen && (
-                <PreviousWordsModal
-                    isOpen={modals.isPreviousWordsOpen}
-                    onClose={() => actions.setPreviousWordsOpen?.(false)}
-                    isAuthenticated={!!gameContext.user}
-                    gameDate={gameContext.date}
-                />
-            )}
+                    {modals.isNotificationsOpen && (
+                        <NotificationModal />
+                    )}
 
-            {modals.isWordLookupOpen && actions.setWordLookupOpen && (
-                <WordLookupModal
-                    isOpen={modals.isWordLookupOpen}
-                    onClose={() => actions.setWordLookupOpen?.(false)}
-                    wordLength={gameContext.config?.length || 5}
-                    guesses={gameContext.guesses}
-                    hintRecord={gameContext.hintRecord}
-                    onSelectWord={actions.onSelectLookupWord}
-                    onOpenPreviousWords={
-                        actions.setPreviousWordsOpen
-                            ? () => actions.setPreviousWordsOpen?.(true)
-                            : undefined
-                    }
-                />
-            )}
+                    {modals.isAuthOpen && (
+                        <AuthModal
+                            isOpen={modals.isAuthOpen}
+                            onClose={() => actions.setAuthOpen(false)}
+                        />
+                    )}
 
-            {viewedProfileId && (
-                <UserProfileModal
-                    userId={viewedProfileId}
-                    onClose={() => setViewedProfileId(null)}
-                />
-            )}
+                    {modals.isPreviousWordsOpen && actions.setPreviousWordsOpen && (
+                        <PreviousWordsModal
+                            isOpen={modals.isPreviousWordsOpen}
+                            onClose={() => actions.setPreviousWordsOpen?.(false)}
+                            isAuthenticated={!!gameContext.user}
+                            gameDate={gameContext.date}
+                        />
+                    )}
+
+                    {modals.isWordLookupOpen && actions.setWordLookupOpen && (
+                        <WordLookupModal
+                            isOpen={modals.isWordLookupOpen}
+                            onClose={() => actions.setWordLookupOpen?.(false)}
+                            wordLength={gameContext.config?.length || 5}
+                            guesses={gameContext.guesses}
+                            hintRecord={gameContext.hintRecord}
+                            onSelectWord={actions.onSelectLookupWord}
+                            onOpenPreviousWords={
+                                actions.setPreviousWordsOpen
+                                    ? () => actions.setPreviousWordsOpen?.(true)
+                                    : undefined
+                            }
+                        />
+                    )}
+
+                    {viewedProfileId && (
+                        <UserProfileModal
+                            userId={viewedProfileId}
+                            onClose={() => setViewedProfileId(null)}
+                        />
+                    )}
+                </Suspense>
+            </LazyErrorBoundary>
+
             <StreakMilestoneModal />
-        </Suspense>
+        </>
     );
 };

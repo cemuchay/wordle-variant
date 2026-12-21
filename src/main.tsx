@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from '@ta
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { safeLocalStorage, safeSessionStorage, runLegacyMigration } from './utils/storage'
 import { runOneTimeTasks } from './utils/oneTimeTasks'
+import { recoverFromChunkError } from './utils/chunkRecovery'
 import { QUERY_RETRY } from './constants/queries'
 import { TIMEOUT } from './constants/game'
 
@@ -184,6 +185,15 @@ const queryClient = new QueryClient({
   },
 });
 
+// Handle Vite dynamic-import preload failures (e.g. stale build hashes after deploy)
+// Registered before createRoot so early lazy imports are covered immediately.
+window.addEventListener('vite:preloadError', (event) => {
+  const preloadEvent = event as Event & { payload?: unknown };
+  if (recoverFromChunkError(preloadEvent.payload ?? new Error('Failed to fetch dynamically imported module'))) {
+    event.preventDefault();
+  }
+});
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -208,7 +218,7 @@ try {
   if ('caches' in window) {
     caches.keys().then((names) => {
       names.forEach((name) => {
-        if (name !== 'variant-cache-v2') {
+        if (name !== 'variant-cache-v3') {
           caches.delete(name);
         }
       });
@@ -220,7 +230,7 @@ try {
   // Register the service worker manually for push notifications
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js')
+      navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
         .then((reg) => {
           logger.info('[Service Worker] Registered successfully with scope:', reg.scope);
         })

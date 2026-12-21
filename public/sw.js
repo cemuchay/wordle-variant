@@ -1,7 +1,6 @@
-const CACHE_NAME = "variant-cache-v2";
+const CACHE_NAME = "variant-cache-v3";
+const NAVIGATION_TIMEOUT_MS = 5000;
 const STATIC_ASSETS = [
-   "/",
-   "/index.html",
    "/manifest.json",
    "/pwa_192x192.png",
    "/favicon-32x32.png",
@@ -10,8 +9,19 @@ const STATIC_ASSETS = [
 
 self.addEventListener("install", (event) => {
    event.waitUntil(
-      caches.open(CACHE_NAME).then((cache) => {
-         return cache.addAll(STATIC_ASSETS);
+      caches.open(CACHE_NAME).then(async (cache) => {
+         await cache.addAll(STATIC_ASSETS);
+         // Always bypass HTTP cache when precaching the HTML app shell
+         for (const shellUrl of ["/", "/index.html"]) {
+            try {
+               const res = await fetch(new Request(shellUrl, { cache: "no-cache" }));
+               if (res && res.ok) {
+                  await cache.put(shellUrl, res);
+               }
+            } catch {
+               // Best-effort shell precache; network-first navigation handles runtime updates
+            }
+         }
       })
    );
    self.skipWaiting();
@@ -44,18 +54,25 @@ self.addEventListener("fetch", (event) => {
       return;
    }
 
-   // For HTML: Fast Network-First (2.5s timeout fallback to cached App Shell for instant PWA reliability)
+   // For HTML: Network-First (5s timeout fallback to cached App Shell for PWA reliability
+   // without prematurely serving stale HTML referencing deleted build chunks on mobile networks).
    // Never allow respondWith to resolve to undefined/null (causes iOS WebKit "Returned response is null" error)
    if (request.mode === "navigate") {
       event.respondWith(
          new Promise((resolve, reject) => {
-            const timeoutId = setTimeout(() => reject(new Error("Navigation fetch timeout")), 2500);
+            const timeoutId = setTimeout(() => reject(new Error("Navigation fetch timeout")), NAVIGATION_TIMEOUT_MS);
             fetch(request)
                .then((response) => {
                   clearTimeout(timeoutId);
-                  if (response && response.ok) {
+                  const contentType = response?.headers?.get("content-type") || "";
+                  if (response && response.ok && contentType.includes("text/html")) {
                      const copy = response.clone();
-                     caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+                     const shellCopy = response.clone();
+                     caches.open(CACHE_NAME).then((cache) => {
+                        cache.put(request, copy);
+                        // Keep /index.html fallback in sync with the latest deployed HTML shell
+                        cache.put("/index.html", shellCopy);
+                     });
                   }
                   resolve(response);
                })
@@ -90,7 +107,14 @@ self.addEventListener("fetch", (event) => {
          caches.match(request).then((cachedResponse) => {
             if (cachedResponse) return cachedResponse;
             return fetch(request).then((networkResponse) => {
-               if (networkResponse && networkResponse.ok && networkResponse.status === 200) {
+               const contentType = networkResponse?.headers?.get("content-type") || "";
+               // Never cache HTML error/fallback pages under JS/CSS/dictionary paths
+               if (
+                  networkResponse &&
+                  networkResponse.ok &&
+                  networkResponse.status === 200 &&
+                  !contentType.includes("text/html")
+               ) {
                   const copy = networkResponse.clone();
                   caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
                }

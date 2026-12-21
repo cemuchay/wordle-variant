@@ -34,6 +34,7 @@ import { type AppUser, type Challenge } from "./types/game";
 import { useChallengeStore } from "./store/useChallengeStore";
 import { useAppStore } from "./store/useAppStore";
 import { safeLazy } from "./utils/safeLazy";
+import { LazyErrorBoundary } from "./components/common/LazyErrorBoundary";
 import { safeLocalStorage, safeSessionStorage } from "./utils/storage";
 import { saveTrustedDeviceStamp } from "./utils/trustedDevice";
 import formatUsername from './utils/formatUsername';
@@ -1781,43 +1782,47 @@ function MainApp() {
       {navLoading.active && <TransitionLoader message={navLoading.message} />}
 
       {isWeeklyWrappedOpen && user && (
-        <Suspense fallback={null}>
-          <WeeklyWrappedModal
-            isOpen={isWeeklyWrappedOpen}
-            onClose={() => {
-              setIsWeeklyWrappedOpen(false);
-              if (date) {
-                const parts = (date as string).split("-").map(Number);
-                const now = new Date(parts[0], parts[1] - 1, parts[2]);
-                const currentDay = now.getDay();
-                if (currentDay === 1) {
-                  const mondayStr = date as string;
-                  safeLocalStorage.setItem(`wrapped-seen-${mondayStr}-${user.id}`, "true");
+        <LazyErrorBoundary name="WeeklyWrappedModal" silent resetKey={isWeeklyWrappedOpen}>
+          <Suspense fallback={null}>
+            <WeeklyWrappedModal
+              isOpen={isWeeklyWrappedOpen}
+              onClose={() => {
+                setIsWeeklyWrappedOpen(false);
+                if (date) {
+                  const parts = (date as string).split("-").map(Number);
+                  const now = new Date(parts[0], parts[1] - 1, parts[2]);
+                  const currentDay = now.getDay();
+                  if (currentDay === 1) {
+                    const mondayStr = date as string;
+                    safeLocalStorage.setItem(`wrapped-seen-${mondayStr}-${user.id}`, "true");
+                  }
                 }
-              }
-            }}
-            userId={user.id}
-            isEasterEgg={false}
-            gameDate={date as string}
-          />
-        </Suspense>
+              }}
+              userId={user.id}
+              isEasterEgg={false}
+              gameDate={date as string}
+            />
+          </Suspense>
+        </LazyErrorBoundary>
       )}
 
       {isTutorialOpen && (
-        <Suspense fallback={null}>
-          <TutorialModal
-            onComplete={() => {
-              safeLocalStorage.setItem('wordle_tutorial_completed', 'true');
-              setHasSeenTutorial(true);
-              setIsTutorialOpen(false);
-            }}
-            onSkip={() => {
-              safeLocalStorage.setItem('wordle_tutorial_completed', 'true');
-              setHasSeenTutorial(true);
-              setIsTutorialOpen(false);
-            }}
-          />
-        </Suspense>
+        <LazyErrorBoundary name="TutorialModal" silent resetKey={isTutorialOpen}>
+          <Suspense fallback={null}>
+            <TutorialModal
+              onComplete={() => {
+                safeLocalStorage.setItem('wordle_tutorial_completed', 'true');
+                setHasSeenTutorial(true);
+                setIsTutorialOpen(false);
+              }}
+              onSkip={() => {
+                safeLocalStorage.setItem('wordle_tutorial_completed', 'true');
+                setHasSeenTutorial(true);
+                setIsTutorialOpen(false);
+              }}
+            />
+          </Suspense>
+        </LazyErrorBoundary>
       )}
 
       <div className="fixed bottom-2 left-2 hidden sm:flex lg:hidden items-center gap-2 text-[10px] text-gray-600 z-40">
@@ -2076,34 +2081,45 @@ function MainApp() {
       <PWAInstallBanner />
       <NotificationPermissionPrompt />
       {isFreePlayOpen && (
-        <Suspense fallback={null}>
-          <FreePlayModal
-            isOpen={isFreePlayOpen}
-            initialMode={freePlayMode}
-            initialDate={freePlayMode === "archive" ? pendingArchiveDate : null}
-            onClose={() => {
-              setIsFreePlayOpen(false);
-              setPendingArchiveDate(null);
-            }}
-          />
-        </Suspense>
+        <LazyErrorBoundary
+          name="FreePlayModal"
+          resetKey={isFreePlayOpen}
+          onDismiss={() => {
+            setIsFreePlayOpen(false);
+            setPendingArchiveDate(null);
+          }}
+        >
+          <Suspense fallback={null}>
+            <FreePlayModal
+              isOpen={isFreePlayOpen}
+              initialMode={freePlayMode}
+              initialDate={freePlayMode === "archive" ? pendingArchiveDate : null}
+              onClose={() => {
+                setIsFreePlayOpen(false);
+                setPendingArchiveDate(null);
+              }}
+            />
+          </Suspense>
+        </LazyErrorBoundary>
       )}
 
       <AnimatePresence>
         {showVictorySplash && (
-          <Suspense fallback={null}>
-            <VictorySplashOverlay
-              score={victoryScore}
-              maxAttempts={config?.maxAttempts ?? MAX_ATTEMPTS}
-              targetWord={config?.word}
-              onDismiss={handleDismissVictorySplash}
-              nextRecommendation={victoryNextRecommendation}
-              onLaunchRecommendation={(rec: RankedRecommendation) =>
-                handleLaunchRecommendation(rec, "victory_cta")
-              }
-              isFastPace={isFastPacePlayer}
-            />
-          </Suspense>
+          <LazyErrorBoundary name="VictorySplashOverlay" silent resetKey={showVictorySplash}>
+            <Suspense fallback={null}>
+              <VictorySplashOverlay
+                score={victoryScore}
+                maxAttempts={config?.maxAttempts ?? MAX_ATTEMPTS}
+                targetWord={config?.word}
+                onDismiss={handleDismissVictorySplash}
+                nextRecommendation={victoryNextRecommendation}
+                onLaunchRecommendation={(rec: RankedRecommendation) =>
+                  handleLaunchRecommendation(rec, "victory_cta")
+                }
+                isFastPace={isFastPacePlayer}
+              />
+            </Suspense>
+          </LazyErrorBoundary>
         )}
       </AnimatePresence>
     </AppLayout>

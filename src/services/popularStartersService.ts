@@ -4,6 +4,7 @@ import { safeLocalStorage } from "../utils/storage";
 
 const STARTER_COUNT = 3;
 const STORAGE_PREFIX = "variant_popular_starters_v1_";
+const FETCH_TIMEOUT_MS = 4500;
 
 const memoryCache = new Map<string, string[]>();
 const inflightRequests = new Map<string, Promise<string[]>>();
@@ -42,11 +43,28 @@ function getCacheKey(wordLength: number, date?: string | null): string {
   return `${effectiveDate}_${wordLength}`;
 }
 
+function pruneStaleStorageKeys(activeDatePrefix: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && k.startsWith(STORAGE_PREFIX) && !k.startsWith(`${STORAGE_PREFIX}${activeDatePrefix}_`)) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => safeLocalStorage.removeItem(k));
+  } catch {
+    // Non-fatal
+  }
+}
+
 /**
- * Synchronous, zero-CLS starter lookup: reads memory/localStorage cache first,
- * immediately falling back to curated research starters for the length.
+ * Synchronous cache-only lookup: returns cached starters if already fetched for
+ * this date + wordLength (in memory or localStorage), or `null` on a cache miss
+ * so the UI can show a clean pulsing loader instead of flashing hardcoded fallbacks.
  */
-export function getInitialStartersSync(wordLength: number, date?: string | null): string[] {
+export function getCachedStartersSync(wordLength: number, date?: string | null): string[] | null {
   const cacheKey = getCacheKey(wordLength, date);
   const mem = memoryCache.get(cacheKey);
   if (mem && mem.length > 0) return mem;
@@ -65,37 +83,37 @@ export function getInitialStartersSync(wordLength: number, date?: string | null)
     // Ignore corrupt cache entries
   }
 
-  return normalizeStarters([], wordLength);
+  return null;
 }
 
 /**
- * Fetches community top starters (cached daily in Redis) with deduplication
- * and guaranteed fallback to 3 clean words of exact `wordLength`.
+ * Synchronous lookup with fallback to curated research starters.
+ */
+export function getInitialStartersSync(wordLength: number, date?: string | null): string[] {
+  return getCachedStartersSync(wordLength, date) ?? normalizeStarters([], wordLength);
+}
+
+/**
+ * Fetches community top starters (cached daily in Redis) with deduplication,
+ * local persistence on success, and fallback ONLY after the fetch finishes or fails.
  */
 export async function fetchPopularStarters(
   wordLength: number,
   date?: string | null,
 ): Promise<string[]> {
-  const cacheKey = getCacheKey(wordLength, date);
+  const cached = getCachedStartersSync(wordLength, date);
+  if (cached) return cached;
 
-  // If already persisted in localStorage for today+length, skip network completely
-  try {
-    const raw = safeLocalStorage.getItem(`${STORAGE_PREFIX}${cacheKey}`);
-    if (raw) {
-      const normalized = normalizeStarters(JSON.parse(raw), wordLength);
-      memoryCache.set(cacheKey, normalized);
-      return normalized;
-    }
-  } catch {
-    // Fall through to network
-  }
+  const cacheKey = getCacheKey(wordLength, date);
+  const effectiveDate = cacheKey.split("_")[0];
 
   const existing = inflightRequests.get(cacheKey);
   if (existing) return existing;
 
   const promise = (async (): Promise<string[]> => {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     try {
-      const { data: edgeRes, error } = await supabase.functions.invoke("redis-cache", {
+      const invokePromise = supabase.functions.invoke("redis-cache", {
         body: {
           action: "get-popular-starters",
           wordLength,
@@ -103,10 +121,17 @@ export async function fetchPopularStarters(
         },
       });
 
-      if (!error && Array.isArray(edgeRes?.data)) {
-        const normalized = normalizeStarters(edgeRes.data, wordLength);
+      const timeoutPromise = new Promise<null>((resolve) => {
+        timeoutId = setTimeout(() => resolve(null), FETCH_TIMEOUT_MS);
+      });
+
+      const response = await Promise.race([invokePromise, timeoutPromise]);
+
+      if (response && !response.error && Array.isArray(response.data?.data)) {
+        const normalized = normalizeStarters(response.data.data, wordLength);
         memoryCache.set(cacheKey, normalized);
         try {
+          pruneStaleStorageKeys(effectiveDate);
           safeLocalStorage.setItem(`${STORAGE_PREFIX}${cacheKey}`, JSON.stringify(normalized));
         } catch {
           // Ignore storage quota error
@@ -114,9 +139,13 @@ export async function fetchPopularStarters(
         return normalized;
       }
     } catch {
-      // Network failure gracefully uses curated starters
+      // Network failure gracefully uses curated starters below
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
     }
 
+    // Fallback only after network request fails/times out (cached in memory for this session
+    // without locking out a fresh DB fetch on next reload)
     const fallback = normalizeStarters([], wordLength);
     memoryCache.set(cacheKey, fallback);
     return fallback;
