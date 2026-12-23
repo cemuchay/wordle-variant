@@ -109,9 +109,9 @@ export const Keyboard: React.FC<Props> = memo(({ onChar, onDelete, onEnter, lett
   const isChallenge = gameplayType === 'challenge' || compact;
 
   return (
-    <div className={`game-keyboard w-full max-w-[500px] mx-auto px-1 select-none shrink-0 ${isChallenge ? 'pb-1' : 'pb-2 sm:pb-0'}`}>
+    <div className={`game-keyboard w-full max-w-[500px] mx-auto px-1 select-none shrink-0 ${isSuperTiny ? 'pb-0.5' : isChallenge ? 'pb-1' : 'pb-2 sm:pb-0'}`}>
       {ROWS.map((row, i) => (
-        <div key={i} className={`flex justify-center ${isChallenge ? 'mb-1.5 gap-1.5 sm:gap-2' : 'mb-1.5 gap-1.5 sm:gap-2'}`}>
+        <div key={i} className={`flex justify-center ${isSuperTiny ? 'mb-1 last:mb-0 gap-1' : 'mb-1.5 last:mb-0 gap-1.5 sm:gap-2'}`}>
           {row.map((key) => (
             <Key
               key={key}

@@ -6,6 +6,7 @@ export interface StreakCounterProps {
   maxStreak: number;
   isFrozen?: boolean;
   size?: 'small' | 'big';
+  vertical?: boolean;
   onClick?: () => void;
   className?: string;
 }
@@ -60,6 +61,7 @@ export const StreakCounter: React.FC<StreakCounterProps> = ({
   maxStreak = 0,
   isFrozen = false,
   size = 'small',
+  vertical = false,
   onClick,
   className = '',
 }) => {
@@ -82,7 +84,11 @@ export const StreakCounter: React.FC<StreakCounterProps> = ({
       <button
         type="button"
         onClick={handleClick}
-        className={`shrink-0 h-8 sm:h-9 px-2.5 text-xs font-semibold tabular-nums rounded-xl border transition-all flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+        className={`shrink-0 font-semibold tabular-nums border transition-all flex items-center justify-center cursor-pointer active:scale-95 ${
+          vertical
+            ? 'w-8 py-0.5 rounded-lg flex-col gap-0.5 text-[10px] leading-none'
+            : 'h-8 sm:h-9 px-2.5 rounded-xl text-xs gap-1.5'
+        } ${
           frozenActive
             ? 'bg-sky-500/15 text-sky-300 border-sky-400/30 hover:bg-sky-500/20'
             : currentStreak > 0
@@ -101,10 +107,10 @@ export const StreakCounter: React.FC<StreakCounterProps> = ({
         }
       >
         {frozenActive ? (
-          <Snowflake size={14} className="text-sky-300 shrink-0" />
+          <Snowflake size={vertical ? 12 : 14} className="text-sky-300 shrink-0" />
         ) : (
           <Flame
-            size={14}
+            size={vertical ? 12 : 14}
             className={currentStreak > 0 ? 'text-amber-400 fill-amber-400/25 shrink-0' : 'text-white/40 shrink-0'}
           />
         )}

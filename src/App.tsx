@@ -1528,7 +1528,7 @@ function MainApp() {
           <main
             className={
               activeNavigationItem === "play"
-                ? "h-full flex flex-col bg-dark text-white p-2 sm:p-4 lg:p-0"
+                ? "h-full flex flex-col bg-dark text-white p-2 max-[350px]:px-1 max-[350px]:py-0.5 sm:p-4 lg:p-0"
                 : "hidden"
             }
           >

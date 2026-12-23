@@ -140,15 +140,16 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
   });
 
   return (
-    <div className="mobile-gameplay-layout flex-1 flex flex-col justify-between min-h-0 min-w-0 w-full max-w-full overflow-x-hidden px-1.5 pb-1 gap-1.5">
+    <div className="mobile-gameplay-layout flex-1 flex flex-col justify-between min-h-0 min-w-0 w-full max-w-full overflow-x-hidden px-1.5 pb-1 gap-1.5 max-[350px]:px-1 max-[350px]:pb-0 max-[350px]:gap-0.5">
       {/* 1. Active Playing Mode */}
       {!isFinished && (
         <>
+          {/* Grid Container: uses my-auto instead of justify-center so short viewports NEVER clip top toolbar */}
           <div
             ref={containerRef}
-            className="flex-1 flex flex-col items-center justify-center min-h-0 min-w-0 w-full max-w-full relative overflow-y-auto overflow-x-hidden overscroll-x-none scrollbar-hide"
+            className="flex-1 flex flex-col items-center min-h-0 min-w-0 w-full max-w-full relative overflow-y-auto overflow-x-hidden overscroll-x-none scrollbar-hide"
           >
-            <div className="relative grid-wrapper-parent shrink-0 py-1">
+            <div className="relative grid-wrapper-parent shrink-0 my-auto py-1 max-[350px]:py-0.5">
               <NewGrid
                 wordLength={wordLength}
                 maxAttempts={maxAttempts}

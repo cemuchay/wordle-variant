@@ -18,7 +18,7 @@ vi.mock('../../hooks/useResponsive', () => ({
 }));
 
 vi.mock('../../services/popularStartersService', () => ({
-  getInitialStartersSync: () => ['SLATE', 'CRANE', 'AUDIO'],
+  getCachedStartersSync: () => ['SLATE', 'CRANE', 'AUDIO'],
   fetchPopularStarters: vi.fn().mockResolvedValue(['SLATE', 'CRANE', 'AUDIO']),
 }));
 
@@ -168,5 +168,86 @@ describe('NewGrid unified minimal top toolbar', () => {
 
     expect(screen.queryByLabelText('Show starter words')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Hide starter words')).not.toBeInTheDocument();
+  });
+
+  it('uses split left/right side rails on very short mobile viewports (e.g. iPhone 4 320x480) for 5L words', () => {
+    const onOpenWordLookup = vi.fn();
+    const onHint = vi.fn();
+
+    render(
+      <NewGrid
+        wordLength={5}
+        maxAttempts={6}
+        guesses={[]}
+        currentGuess=""
+        maxGridWidth={290}
+        maxGridHeight={185}
+        onHint={onHint}
+        canShowHint={true}
+        isHintLocked={false}
+        onOpenWordLookup={onOpenWordLookup}
+        canShowWordLookup={true}
+        canShowStartersToggle={true}
+        isStartersVisible={false}
+        onToggleStarters={vi.fn()}
+        onToggleRules={vi.fn()}
+        gameplayType="regular"
+      />,
+    );
+
+    const leftRail = screen.getByTestId('grid-toolbar-left-rail');
+    const rightRail = screen.getByTestId('grid-toolbar-right-rail');
+    expect(leftRail).toBeInTheDocument();
+    expect(rightRail).toBeInTheDocument();
+
+    // Left rail has Streak, 5L badge, and Help
+    expect(leftRail).toContainElement(screen.getByLabelText('Frozen streak 7'));
+    expect(leftRail).toContainElement(screen.getByLabelText('5 letters'));
+    expect(leftRail).toContainElement(screen.getByLabelText('Rules & Controls'));
+
+    // Right rail has Zap, Hint, Word Lookup, Previous Words
+    expect(rightRail).toContainElement(screen.getByLabelText('Show starter words'));
+    expect(rightRail).toContainElement(screen.getByLabelText('Hint'));
+    expect(rightRail).toContainElement(screen.getByLabelText('Word Lookup'));
+    expect(rightRail).toContainElement(screen.getByLabelText('Previous Words'));
+
+    fireEvent.click(screen.getByLabelText('Word Lookup'));
+    expect(onOpenWordLookup).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByLabelText('Hint'));
+    expect(onHint).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps top toolbar on normal mobile heights (e.g. iPhone SE) and falls back to top toolbar for wide 8L words on 320px', () => {
+    const { rerender } = render(
+      <NewGrid
+        wordLength={5}
+        maxAttempts={6}
+        guesses={[]}
+        currentGuess=""
+        maxGridWidth={350}
+        maxGridHeight={340}
+        gameplayType="regular"
+      />,
+    );
+
+    expect(screen.queryByTestId('grid-toolbar-left-rail')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('grid-toolbar-right-rail')).not.toBeInTheDocument();
+
+    // Very short height, but 8L word needs full width -> falls back to top bar
+    rerender(
+      <NewGrid
+        wordLength={8}
+        maxAttempts={6}
+        guesses={[]}
+        currentGuess=""
+        maxGridWidth={290}
+        maxGridHeight={185}
+        gameplayType="regular"
+      />,
+    );
+
+    expect(screen.queryByTestId('grid-toolbar-left-rail')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('grid-toolbar-right-rail')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('8 letters')).toBeInTheDocument();
   });
 });

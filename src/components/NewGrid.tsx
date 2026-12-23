@@ -154,10 +154,14 @@ interface GridToolbarProps {
   isSharing: boolean;
   isShareCopied: boolean;
   onShareResults: () => void;
+  layout?: 'top' | 'left-rail' | 'right-rail';
 }
 
 const ICON_BTN_BASE =
   'w-8 h-8 sm:w-9 sm:h-9 flex items-center justify-center rounded-xl border transition-all duration-150 cursor-pointer active:scale-95 shrink-0';
+
+const RAIL_BTN_BASE =
+  'w-8 h-6 flex items-center justify-center rounded-lg border transition-all duration-150 cursor-pointer active:scale-95 shrink-0';
 
 const GridToolbar = memo(({
   wordLength,
@@ -194,6 +198,7 @@ const GridToolbar = memo(({
   isSharing,
   isShareCopied,
   onShareResults,
+  layout = 'top',
 }: GridToolbarProps) => {
   const showStreak = !isChallenge && !isArchiveOrGuest && !isGameOver;
   const showClear = !isGameOver && !!onClearRow && hasTypedChars;
@@ -222,6 +227,10 @@ const GridToolbar = memo(({
     return null;
   }
 
+  const isRail = layout !== 'top';
+  const btnBase = isRail ? RAIL_BTN_BASE : ICON_BTN_BASE;
+  const iconSize = isRail ? 13 : 15;
+
   const isHintUnavailable = isHintLocked || usedHint;
   const hintTitle = usedHint
     ? 'Hint used'
@@ -230,6 +239,238 @@ const GridToolbar = memo(({
         ? 'Guess 2 words to unlock hint'
         : 'Hint unavailable'
       : 'Hint';
+
+  const helpControl = showHelpBtn ? (
+    <div className="relative">
+      <button
+        type="button"
+        onClick={onToggleHelp}
+        className={`${btnBase} ${
+          isHelpOpen
+            ? 'bg-white/15 border-white/25 text-white'
+            : 'bg-white/[0.06] border-white/[0.09] text-white/65 hover:bg-white/[0.12] hover:text-white'
+        }`}
+        title="Rules & Controls"
+        aria-label="Rules & Controls"
+        aria-expanded={isHelpOpen}
+      >
+        <HelpCircle size={iconSize} />
+      </button>
+      {isHelpOpen && (
+        <>
+          <div className="fixed inset-0 z-[9998] bg-black/55 backdrop-blur-[2px]" onClick={onToggleHelp} />
+          <div
+            role="dialog"
+            aria-label="Rules and controls"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] w-72 max-w-[90vw] bg-[#141416]/95 backdrop-blur-xl border border-white/[0.12] p-4 rounded-2xl shadow-2xl text-left space-y-3 animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-white tracking-tight">How to Play</span>
+              <button
+                type="button"
+                onClick={onToggleHelp}
+                aria-label="Close help"
+                className="w-6 h-6 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            </div>
+
+            <p className="text-[12px] text-white/65 leading-relaxed">
+              Guess the {wordLength}-letter word in {maxAttempts} tries.
+            </p>
+
+            <ul className="text-[12px] text-white/85 space-y-2">
+              <li className="flex items-center gap-2.5">
+                <span className="w-3 h-3 rounded bg-correct shrink-0" />
+                <span>Right letter, right spot</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <span className="w-3 h-3 rounded bg-present shrink-0" />
+                <span>Right letter, wrong spot</span>
+              </li>
+              <li className="flex items-center gap-2.5">
+                <span className="w-3 h-3 rounded bg-absent shrink-0 border border-white/10" />
+                <span>Not in word</span>
+              </li>
+            </ul>
+
+            {wordLength > 5 && (
+              <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5 text-[11px] text-white/65 leading-relaxed">
+                <div className="text-[11px] font-semibold text-white/90">Editing Controls</div>
+                <p>
+                  <span className="text-blue-400 font-semibold">Tap</span> a cell to move the cursor.
+                </p>
+                <p>
+                  <span className="text-amber-300 font-semibold">Double-tap</span> or{' '}
+                  <span className="text-amber-300 font-semibold">long-press</span> a cell to edit in place without shifting.
+                </p>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  ) : null;
+
+  const actionControls = (
+    <>
+      {showClear && (
+        <button
+          type="button"
+          onClick={onClearRow}
+          className={`${btnBase} bg-rose-500/15 border-rose-400/30 text-rose-300 hover:bg-rose-500/25`}
+          title="Clear row"
+          aria-label="Clear row"
+        >
+          <RotateCcw size={iconSize} />
+        </button>
+      )}
+
+      {showStartersBtn && (
+        <button
+          type="button"
+          onClick={onToggleStarters}
+          aria-pressed={isStartersVisible}
+          className={`${btnBase} ${
+            isStartersVisible
+              ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25'
+              : 'bg-white/[0.06] border-white/[0.09] text-white/70 hover:bg-white/[0.12] hover:text-white'
+          }`}
+          title={isStartersVisible ? 'Hide starter words' : 'Show starter words'}
+          aria-label={isStartersVisible ? 'Hide starter words' : 'Show starter words'}
+        >
+          <Zap size={iconSize} className={isStartersVisible ? 'fill-emerald-300/20' : undefined} />
+        </button>
+      )}
+
+      {showHintBtn && (
+        <button
+          type="button"
+          onClick={isHintUnavailable ? onLockedHintTap : onHint}
+          aria-disabled={isHintUnavailable}
+          className={`${btnBase} ${
+            isHintUnavailable
+              ? 'bg-white/[0.04] border-white/[0.08] text-white/30 hover:bg-white/[0.07]'
+              : 'bg-amber-500/15 border-amber-400/35 text-amber-300 hover:bg-amber-500/25 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
+          }`}
+          title={hintTitle}
+          aria-label={hintTitle}
+        >
+          <Lightbulb size={iconSize} className={!isHintUnavailable ? 'fill-amber-300/20' : undefined} />
+        </button>
+      )}
+
+      {showLookupBtn && (
+        <button
+          type="button"
+          onClick={onOpenWordLookup}
+          onPointerEnter={onPrefetchWordLookup}
+          onTouchStart={onPrefetchWordLookup}
+          className={`${btnBase} relative ${
+            shouldGlowLookup
+              ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300 hover:bg-emerald-500/25 shadow-[0_0_16px_rgba(52,211,153,0.4)]'
+              : 'bg-white/[0.06] border-white/[0.09] text-white/70 hover:bg-white/[0.12] hover:text-white'
+          }`}
+          title="Word Lookup"
+          aria-label="Word Lookup"
+        >
+          {shouldGlowLookup && (
+            <span
+              aria-hidden="true"
+              className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse"
+            />
+          )}
+          <BookOpen size={iconSize} />
+        </button>
+      )}
+
+      {showPrevWordsBtn && (
+        <button
+          type="button"
+          onClick={onOpenPreviousWords}
+          onPointerEnter={onPrefetchPreviousWords}
+          onTouchStart={onPrefetchPreviousWords}
+          className={`${btnBase} bg-white/[0.06] border-white/[0.09] text-white/65 hover:bg-white/[0.12] hover:text-white`}
+          title="Previous Words"
+          aria-label="Previous Words"
+        >
+          <History size={iconSize} />
+        </button>
+      )}
+
+      {!isRail && helpControl}
+
+      {showPostGameActions && (
+        <>
+          {onToggleBoardCollapse && (
+            <button
+              type="button"
+              onClick={onToggleBoardCollapse}
+              className={`${btnBase} bg-white/[0.07] border-white/[0.12] text-white/80 hover:bg-white/[0.14]`}
+              title={isBoardCollapsed ? 'Expand board' : 'Compact board'}
+              aria-label={isBoardCollapsed ? 'Expand board' : 'Compact board'}
+            >
+              {isBoardCollapsed ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onShareResults}
+            disabled={isSharing}
+            className={`${btnBase} bg-emerald-500/15 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50`}
+            title={isShareCopied ? 'Copied' : 'Share'}
+            aria-label="Share results"
+          >
+            {isSharing ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : isShareCopied ? (
+              <Check size={14} />
+            ) : (
+              <Share2 size={14} />
+            )}
+          </button>
+        </>
+      )}
+    </>
+  );
+
+  if (layout === 'left-rail') {
+    return (
+      <div
+        data-testid="grid-toolbar-left-rail"
+        className="w-8 flex flex-col items-center justify-center gap-1 shrink-0"
+      >
+        {showStreak && (
+          <StreakCounter
+            size="small"
+            vertical
+            currentStreak={currentStreak}
+            maxStreak={maxStreak}
+            isFrozen={isStreakFrozen}
+          />
+        )}
+        <span
+          className="w-8 h-6 rounded-lg bg-white/[0.05] border border-white/[0.08] text-[10px] font-semibold tabular-nums text-white/55 flex items-center justify-center shrink-0"
+          aria-label={`${wordLength} letters`}
+        >
+          {wordLength}L
+        </span>
+        {helpControl}
+      </div>
+    );
+  }
+
+  if (layout === 'right-rail') {
+    return (
+      <div
+        data-testid="grid-toolbar-right-rail"
+        className="w-8 flex flex-col items-center justify-center gap-1 shrink-0"
+      >
+        {actionControls}
+      </div>
+    );
+  }
 
   return (
     <div className="w-full min-w-[240px] max-w-[min(92vw,420px)] mx-auto mb-2 h-9 flex items-center justify-between gap-2 px-0.5 shrink-0">
@@ -253,194 +494,7 @@ const GridToolbar = memo(({
 
       {/* Right: Uniform Icon Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
-        {showClear && (
-          <button
-            type="button"
-            onClick={onClearRow}
-            className={`${ICON_BTN_BASE} bg-rose-500/15 border-rose-400/30 text-rose-300 hover:bg-rose-500/25`}
-            title="Clear row"
-            aria-label="Clear row"
-          >
-            <RotateCcw size={15} />
-          </button>
-        )}
-
-        {showStartersBtn && (
-          <button
-            type="button"
-            onClick={onToggleStarters}
-            aria-pressed={isStartersVisible}
-            className={`${ICON_BTN_BASE} ${
-              isStartersVisible
-                ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300 hover:bg-emerald-500/25'
-                : 'bg-white/[0.06] border-white/[0.09] text-white/70 hover:bg-white/[0.12] hover:text-white'
-            }`}
-            title={isStartersVisible ? 'Hide starter words' : 'Show starter words'}
-            aria-label={isStartersVisible ? 'Hide starter words' : 'Show starter words'}
-          >
-            <Zap size={15} className={isStartersVisible ? 'fill-emerald-300/20' : undefined} />
-          </button>
-        )}
-
-        {showHintBtn && (
-          <button
-            type="button"
-            onClick={isHintUnavailable ? onLockedHintTap : onHint}
-            aria-disabled={isHintUnavailable}
-            className={`${ICON_BTN_BASE} ${
-              isHintUnavailable
-                ? 'bg-white/[0.04] border-white/[0.08] text-white/30 hover:bg-white/[0.07]'
-                : 'bg-amber-500/15 border-amber-400/35 text-amber-300 hover:bg-amber-500/25 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
-            }`}
-            title={hintTitle}
-            aria-label={hintTitle}
-          >
-            <Lightbulb size={15} className={!isHintUnavailable ? 'fill-amber-300/20' : undefined} />
-          </button>
-        )}
-
-        {showLookupBtn && (
-          <button
-            type="button"
-            onClick={onOpenWordLookup}
-            onPointerEnter={onPrefetchWordLookup}
-            onTouchStart={onPrefetchWordLookup}
-            className={`${ICON_BTN_BASE} relative ${
-              shouldGlowLookup
-                ? 'bg-emerald-500/15 border-emerald-400/45 text-emerald-300 hover:bg-emerald-500/25 shadow-[0_0_16px_rgba(52,211,153,0.4)]'
-                : 'bg-white/[0.06] border-white/[0.09] text-white/70 hover:bg-white/[0.12] hover:text-white'
-            }`}
-            title="Word Lookup"
-            aria-label="Word Lookup"
-          >
-            {shouldGlowLookup && (
-              <span
-                aria-hidden="true"
-                className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse"
-              />
-            )}
-            <BookOpen size={15} />
-          </button>
-        )}
-
-        {showPrevWordsBtn && (
-          <button
-            type="button"
-            onClick={onOpenPreviousWords}
-            onPointerEnter={onPrefetchPreviousWords}
-            onTouchStart={onPrefetchPreviousWords}
-            className={`${ICON_BTN_BASE} bg-white/[0.06] border-white/[0.09] text-white/65 hover:bg-white/[0.12] hover:text-white`}
-            title="Previous Words"
-            aria-label="Previous Words"
-          >
-            <History size={15} />
-          </button>
-        )}
-
-        {showHelpBtn && (
-          <div className="relative">
-            <button
-              type="button"
-              onClick={onToggleHelp}
-              className={`${ICON_BTN_BASE} ${
-                isHelpOpen
-                  ? 'bg-white/15 border-white/25 text-white'
-                  : 'bg-white/[0.06] border-white/[0.09] text-white/65 hover:bg-white/[0.12] hover:text-white'
-              }`}
-              title="Rules & Controls"
-              aria-label="Rules & Controls"
-              aria-expanded={isHelpOpen}
-            >
-              <HelpCircle size={15} />
-            </button>
-            {isHelpOpen && (
-              <>
-                <div className="fixed inset-0 z-[9998] bg-black/55 backdrop-blur-[2px]" onClick={onToggleHelp} />
-                <div
-                  role="dialog"
-                  aria-label="Rules and controls"
-                  className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[9999] w-72 max-w-[90vw] bg-[#141416]/95 backdrop-blur-xl border border-white/[0.12] p-4 rounded-2xl shadow-2xl text-left space-y-3 animate-in fade-in zoom-in-95 duration-150"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-white tracking-tight">How to Play</span>
-                    <button
-                      type="button"
-                      onClick={onToggleHelp}
-                      aria-label="Close help"
-                      className="w-6 h-6 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-white/70 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-
-                  <p className="text-[12px] text-white/65 leading-relaxed">
-                    Guess the {wordLength}-letter word in {maxAttempts} tries.
-                  </p>
-
-                  <ul className="text-[12px] text-white/85 space-y-2">
-                    <li className="flex items-center gap-2.5">
-                      <span className="w-3 h-3 rounded bg-correct shrink-0" />
-                      <span>Right letter, right spot</span>
-                    </li>
-                    <li className="flex items-center gap-2.5">
-                      <span className="w-3 h-3 rounded bg-present shrink-0" />
-                      <span>Right letter, wrong spot</span>
-                    </li>
-                    <li className="flex items-center gap-2.5">
-                      <span className="w-3 h-3 rounded bg-absent shrink-0 border border-white/10" />
-                      <span>Not in word</span>
-                    </li>
-                  </ul>
-
-                  {wordLength > 5 && (
-                    <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5 text-[11px] text-white/65 leading-relaxed">
-                      <div className="text-[11px] font-semibold text-white/90">Editing Controls</div>
-                      <p>
-                        <span className="text-blue-400 font-semibold">Tap</span> a cell to move the cursor.
-                      </p>
-                      <p>
-                        <span className="text-amber-300 font-semibold">Double-tap</span> or{' '}
-                        <span className="text-amber-300 font-semibold">long-press</span> a cell to edit in place without shifting.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {showPostGameActions && (
-          <>
-            {onToggleBoardCollapse && (
-              <button
-                type="button"
-                onClick={onToggleBoardCollapse}
-                className={`${ICON_BTN_BASE} bg-white/[0.07] border-white/[0.12] text-white/80 hover:bg-white/[0.14]`}
-                title={isBoardCollapsed ? 'Expand board' : 'Compact board'}
-                aria-label={isBoardCollapsed ? 'Expand board' : 'Compact board'}
-              >
-                {isBoardCollapsed ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onShareResults}
-              disabled={isSharing}
-              className={`${ICON_BTN_BASE} bg-emerald-500/15 border-emerald-400/30 text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50`}
-              title={isShareCopied ? 'Copied' : 'Share'}
-              aria-label="Share results"
-            >
-              {isSharing ? (
-                <Loader2 size={14} className="animate-spin" />
-              ) : isShareCopied ? (
-                <Check size={14} />
-              ) : (
-                <Share2 size={14} />
-              )}
-            </button>
-          </>
-        )}
+        {actionControls}
       </div>
     </div>
   );
@@ -490,6 +544,9 @@ interface NewGridProps {
 
 const LONG_PRESS_MS = 500;
 const TOP_TOOLBAR_HEIGHT_PX = 44;
+const SIDE_RAIL_HEIGHT_THRESHOLD_PX = 245;
+const SIDE_RAILS_TOTAL_WIDTH_PX = 76; // two 32px rails + two 6px gaps
+const SIDE_RAIL_MIN_TILE_PX = 26;
 
 export const NewGrid: React.FC<NewGridProps> = memo(({
   wordLength,
@@ -570,28 +627,55 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
   const hasToolbar =
     !isGameOverInitial || (!isChallenge && !isArchiveOrGuest);
 
+  const isTightHeight =
+    !isDesktop &&
+    Boolean(maxGridHeight && maxGridHeight <= SIDE_RAIL_HEIGHT_THRESHOLD_PX) &&
+    maxAttempts <= LAYOUT.COMPACT_GRID_THRESHOLD;
+
+  const minWidthForSideRails =
+    wordLength * SIDE_RAIL_MIN_TILE_PX +
+    (wordLength - 1) * 4 +
+    12 +
+    SIDE_RAILS_TOTAL_WIDTH_PX;
+
+  const useSideRails =
+    isTightHeight &&
+    hasToolbar &&
+    !isGameOverInitial &&
+    Boolean(maxGridWidth && maxGridWidth >= minWidthForSideRails);
+
+  const effectiveCompact = Boolean(compact || isTightHeight);
+
   let cellSizePx: number | null = null;
   if (maxGridWidth && maxGridHeight) {
     // Match actual Tailwind classes: gap-1/sm:gap-1.5 (compact) or gap-1.5/sm:gap-2 (default),
-    // and p-2 (compact/mobile) or sm:p-4 (desktop default).
-    const gapSize = compact ? (isDesktop ? 6 : 4) : isDesktop ? 8 : 6;
-    const padding = compact ? LAYOUT.GRID_PADDING_COMPACT : isDesktop ? LAYOUT.GRID_PADDING : 16;
+    // and p-1/p-2 (compact/mobile) or sm:p-4 (desktop default).
+    const gapSize = effectiveCompact ? (isDesktop ? 6 : 4) : isDesktop ? 8 : 6;
+    const padding = useSideRails
+      ? 8
+      : effectiveCompact
+        ? LAYOUT.GRID_PADDING_COMPACT
+        : isDesktop
+          ? LAYOUT.GRID_PADDING
+          : 16;
     const extraWidth = maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD ? LAYOUT.GRID_EXTRA_WIDTH : 0;
-    const topButtonsHeight = hasToolbar ? TOP_TOOLBAR_HEIGHT_PX : 0;
+    const sideRailsWidth = useSideRails ? SIDE_RAILS_TOTAL_WIDTH_PX : 0;
+    const topButtonsHeight = hasToolbar && !useSideRails ? TOP_TOOLBAR_HEIGHT_PX : 0;
+    const minTileBound = isTightHeight ? 24 : 28;
 
-    const usableWidth = Math.max(160, maxGridWidth - padding - extraWidth);
-    const cellWidthLimit = Math.max(28, (usableWidth - (wordLength - 1) * gapSize) / wordLength);
+    const usableWidth = Math.max(140, maxGridWidth - padding - extraWidth - sideRailsWidth);
+    const cellWidthLimit = Math.max(minTileBound, (usableWidth - (wordLength - 1) * gapSize) / wordLength);
 
     if (maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD) {
       cellSizePx = Math.floor(cellWidthLimit);
     } else {
       const usableHeight = Math.max(120, maxGridHeight - padding - topButtonsHeight);
       const cellHeightLimit = Math.max(
-        28,
+        minTileBound,
         (usableHeight - (displayedRowCount - 1) * gapSize) / displayedRowCount,
       );
       const maxTileBound = isDesktopShell ? 64 : isDesktop ? 60 : 54;
-      cellSizePx = Math.floor(Math.max(28, Math.min(cellWidthLimit, cellHeightLimit, maxTileBound)));
+      cellSizePx = Math.floor(Math.max(minTileBound, Math.min(cellWidthLimit, cellHeightLimit, maxTileBound)));
     }
 
     if (isDesktop && isChallenge && maxAttempts > LAYOUT.COMPACT_GRID_THRESHOLD) {
@@ -770,7 +854,7 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
     }
   }, [guesses.length, currentGuess.length, maxAttempts, isWon, isLost, isCurrentRevealing, wordLength]);
 
-  const rowGapClass = compact ? 'gap-1 sm:gap-1.5' : 'gap-1.5 sm:gap-2';
+  const rowGapClass = effectiveCompact ? 'gap-1 sm:gap-1.5' : 'gap-1.5 sm:gap-2';
   const [isShareCopied, setIsShareCopied] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
 
@@ -838,45 +922,55 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
   const hasTypedChars = currentGuess.replace(/\0/g, '').length > 0;
   const canShowHelp = Boolean(onToggleRules) || wordLength > 5 || isChallenge;
 
+  const toolbarSharedProps: GridToolbarProps = {
+    wordLength,
+    maxAttempts,
+    guessesCount: attemptsCount,
+    hasTypedChars,
+    isGameOver,
+    isChallenge,
+    isArchiveOrGuest,
+    currentStreak: stats?.currentStreak ?? 0,
+    maxStreak: stats?.maxStreak ?? 0,
+    isStreakFrozen: Boolean(stats?.isFrozen),
+    canShowHint: Boolean(canShowHint),
+    usedHint: Boolean(usedHint),
+    isHintLocked: effectiveHintLocked,
+    onHint,
+    onLockedHintTap: handleLockedHintTap,
+    onClearRow,
+    canShowStartersToggle,
+    isStartersVisible,
+    onToggleStarters,
+    canShowWordLookup,
+    shouldGlowLookup,
+    onOpenWordLookup,
+    onPrefetchWordLookup,
+    canShowPreviousWords: canShowPreviousWordsSearch,
+    onOpenPreviousWords: handleOpenPreviousWords,
+    onPrefetchPreviousWords: handlePrefetchPreviousWords,
+    canShowHelp,
+    isHelpOpen,
+    onToggleHelp: handleToggleHelp,
+    isBoardCollapsed,
+    onToggleBoardCollapse,
+    isSharing,
+    isShareCopied,
+    onShareResults: handleShareResults,
+  };
+
   return (
-    <div className="relative mx-auto w-fit select-none shrink-0 flex flex-col items-center">
-      {/* Unified Minimal Top Bar */}
-      <GridToolbar
-        wordLength={wordLength}
-        maxAttempts={maxAttempts}
-        guessesCount={attemptsCount}
-        hasTypedChars={hasTypedChars}
-        isGameOver={isGameOver}
-        isChallenge={isChallenge}
-        isArchiveOrGuest={isArchiveOrGuest}
-        currentStreak={stats?.currentStreak ?? 0}
-        maxStreak={stats?.maxStreak ?? 0}
-        isStreakFrozen={Boolean(stats?.isFrozen)}
-        canShowHint={Boolean(canShowHint)}
-        usedHint={Boolean(usedHint)}
-        isHintLocked={effectiveHintLocked}
-        onHint={onHint}
-        onLockedHintTap={handleLockedHintTap}
-        onClearRow={onClearRow}
-        canShowStartersToggle={canShowStartersToggle}
-        isStartersVisible={isStartersVisible}
-        onToggleStarters={onToggleStarters}
-        canShowWordLookup={canShowWordLookup}
-        shouldGlowLookup={shouldGlowLookup}
-        onOpenWordLookup={onOpenWordLookup}
-        onPrefetchWordLookup={onPrefetchWordLookup}
-        canShowPreviousWords={canShowPreviousWordsSearch}
-        onOpenPreviousWords={handleOpenPreviousWords}
-        onPrefetchPreviousWords={handlePrefetchPreviousWords}
-        canShowHelp={canShowHelp}
-        isHelpOpen={isHelpOpen}
-        onToggleHelp={handleToggleHelp}
-        isBoardCollapsed={isBoardCollapsed}
-        onToggleBoardCollapse={onToggleBoardCollapse}
-        isSharing={isSharing}
-        isShareCopied={isShareCopied}
-        onShareResults={handleShareResults}
-      />
+    <div
+      className={`relative mx-auto w-fit select-none shrink-0 flex items-center ${
+        useSideRails ? 'flex-row gap-1.5' : 'flex-col'
+      }`}
+    >
+      {/* Unified Minimal Bar: top on normal screens, split left/right rails on very short mobile screens */}
+      {useSideRails ? (
+        <GridToolbar {...toolbarSharedProps} layout="left-rail" />
+      ) : (
+        <GridToolbar {...toolbarSharedProps} layout="top" />
+      )}
 
       <div
         ref={scrollContainerRef}
@@ -890,7 +984,13 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
         <div
           className={`flex flex-col mx-auto h-fit max-h-full items-center justify-center rounded-2xl ${
             isChallengeMode ? 'bg-correct/5 shadow-[0_0_30px_rgba(0,255,0,0.08)] border border-correct/20' : ''
-          } ${compact ? 'gap-1 sm:gap-1.5 p-2' : 'gap-1.5 sm:gap-2 p-2 sm:p-4'}`}
+          } ${
+            useSideRails
+              ? 'gap-1 p-1'
+              : effectiveCompact
+                ? 'gap-1 sm:gap-1.5 p-2'
+                : 'gap-1.5 sm:gap-2 p-2 sm:p-4'
+          }`}
           style={{ width: 'max-content' }}
         >
           {/* Past Guesses */}
@@ -990,8 +1090,11 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
         </div>
 
         {/* Optional zero-CLS overlay inside empty grid space (e.g., Popular Starters nudge) */}
-        {emptyGridOverlay}
+        {!useSideRails && emptyGridOverlay}
       </div>
+
+      {useSideRails && <GridToolbar {...toolbarSharedProps} layout="right-rail" />}
+      {useSideRails && emptyGridOverlay}
     </div>
   );
 });
