@@ -233,7 +233,23 @@ describe('NewGrid unified minimal top toolbar', () => {
     expect(screen.queryByTestId('grid-toolbar-left-rail')).not.toBeInTheDocument();
     expect(screen.queryByTestId('grid-toolbar-right-rail')).not.toBeInTheDocument();
 
-    // Very short height, but 8L word needs full width -> falls back to top bar
+    // Non-PWA iOS Safari (e.g. iPhone SE with top/bottom bars -> ~265px grid height, 345px width) -> uses side rails
+    rerender(
+      <NewGrid
+        wordLength={5}
+        maxAttempts={6}
+        guesses={[]}
+        currentGuess=""
+        maxGridWidth={345}
+        maxGridHeight={265}
+        gameplayType="regular"
+      />,
+    );
+
+    expect(screen.getByTestId('grid-toolbar-left-rail')).toBeInTheDocument();
+    expect(screen.getByTestId('grid-toolbar-right-rail')).toBeInTheDocument();
+
+    // Very short height, but 8L word needs full width on 320px -> falls back to top bar
     rerender(
       <NewGrid
         wordLength={8}

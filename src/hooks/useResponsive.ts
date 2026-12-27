@@ -23,12 +23,13 @@ const getSnapshot = (): ResponsiveState => {
    }
    const w = window.innerWidth;
    const h = window.innerHeight;
+   const isShortMobile = w < 640 && h <= 640;
    return {
       isDesktop: w >= 640,
       isDesktopShell: w >= 1024,
       isWideDesktop: w >= 1280,
       isSmall: w <= 375 && h <= 667,
-      isSuperTiny: w <= 350 && h <= 667,
+      isSuperTiny: (w <= 360 && h <= 667) || isShortMobile,
    };
 };
 
@@ -57,7 +58,8 @@ export const useIsResponsive = (): ResponsiveState => {
          window.matchMedia("(min-width: 1024px)"),
          window.matchMedia("(min-width: 1280px)"),
          window.matchMedia("(max-width: 375px) and (max-height: 667px)"),
-         window.matchMedia("(max-width: 350px) and (max-height: 667px)"),
+         window.matchMedia("(max-width: 360px) and (max-height: 667px)"),
+         window.matchMedia("(max-width: 639px) and (max-height: 640px)"),
       ];
 
       queries.forEach((mq) => mq.addEventListener?.("change", update));

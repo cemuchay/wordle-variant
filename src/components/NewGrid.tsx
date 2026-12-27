@@ -544,7 +544,7 @@ interface NewGridProps {
 
 const LONG_PRESS_MS = 500;
 const TOP_TOOLBAR_HEIGHT_PX = 44;
-const SIDE_RAIL_HEIGHT_THRESHOLD_PX = 245;
+const SIDE_RAIL_HEIGHT_THRESHOLD_PX = 295;
 const SIDE_RAILS_TOTAL_WIDTH_PX = 76; // two 32px rails + two 6px gaps
 const SIDE_RAIL_MIN_TILE_PX = 26;
 

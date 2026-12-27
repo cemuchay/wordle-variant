@@ -7,7 +7,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../hooks/useAuth';
 import { useConfirmation } from '../hooks/useConfirmation';
-import { logger } from '../lib/logger';
+import { getDeviceViewportInfo, logger } from '../lib/logger';
 import { subscribeToPush, unsubscribeFromPush, syncPushSubscriptionIfNeeded } from '../lib/pushService';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { useAppStore, type TileRevealStyle } from '../store/useAppStore';
@@ -413,7 +413,19 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
     const handleSendLogs = async () => {
         setSendingLogs(true);
         try {
-            const logData = JSON.stringify(logger.getLogs(), null, 2);
+            const device = getDeviceViewportInfo();
+            const logData = JSON.stringify(
+                {
+                    device: {
+                        ...device,
+                        screen: `${device.screenWidth ?? 0}x${device.screenHeight ?? 0}`,
+                        viewport: `${device.viewportWidth ?? 0}x${device.viewportHeight ?? 0}`,
+                    },
+                    logs: logger.getLogs(),
+                },
+                null,
+                2,
+            );
             const { error } = await supabase.from('diagnostic_logs').insert({
                 user_id: profile?.id || null,
                 username: profile?.username || 'Anonymous',
@@ -911,6 +923,14 @@ export const SettingsModal = ({ isOpen, onClose }: SettingsModalProps) => {
                                                 <div className="text-xs text-gray-400 mt-0.5">
                                                     Send logs or reset app cache
                                                 </div>
+                                                {(() => {
+                                                    const info = getDeviceViewportInfo();
+                                                    return (
+                                                        <div className="text-[11px] text-gray-500 font-mono mt-0.5">
+                                                            {info.viewportWidth}×{info.viewportHeight} viewport · {info.screenWidth}×{info.screenHeight} screen ({info.displayMode.toUpperCase()})
+                                                        </div>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2">

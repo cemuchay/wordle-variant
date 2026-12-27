@@ -26,6 +26,7 @@ import { useKeyboard } from "./hooks/useKeyboard";
 import { useWordleStats } from "./hooks/useStats";
 import { usePageTitleBadge } from "./hooks/usePageTitleBadge";
 import { useIsTabVisible } from "./hooks/useIsTabVisible";
+import { useIsResponsive } from "./hooks/useResponsive";
 import { supabase } from "./lib/supabaseClient";
 import { MAX_ATTEMPTS, DEFAULT_WORD_LENGTH } from "./constants/game";
 import { TOAST_DURATION } from "./constants/ui";
@@ -70,6 +71,7 @@ const WordFinderPage = safeLazy(() => import("./components/dev/WordFinderPage").
 
 function MainApp() {
   const { user, loading: isAuthLoading, isTrustedBoot } = useAuth();
+  const { isSuperTiny } = useIsResponsive();
 
   useEffect(() => {
     const runDeferredBootTasks = () => {
@@ -1528,7 +1530,7 @@ function MainApp() {
           <main
             className={
               activeNavigationItem === "play"
-                ? "h-full flex flex-col bg-dark text-white p-2 max-[350px]:px-1 max-[350px]:py-0.5 sm:p-4 lg:p-0"
+                ? `h-full flex flex-col bg-dark text-white sm:p-4 lg:p-0 ${isSuperTiny ? "px-1 py-0.5" : "p-2"}`
                 : "hidden"
             }
           >

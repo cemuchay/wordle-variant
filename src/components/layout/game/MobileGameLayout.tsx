@@ -5,6 +5,7 @@ import { Keyboard } from '../../Keyboard';
 import { PostGameHub } from '../../postgame/PostGameHub';
 import { ShareCard } from '../../postgame/ShareCard';
 import { useShareResult } from '../../../hooks/useShareResult';
+import { useIsResponsive } from '../../../hooks/useResponsive';
 import type { GuessResult, LetterStatus } from '../../../types/game';
 import type { DailyMarathonSummary } from './DesktopSidePanel';
 import type { LiveEngagementContext, RankedRecommendation } from '../../../lib/engagement/types';
@@ -123,6 +124,7 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
   keyboardRef,
 }) => {
   const isFinished = hideKeyboard && (isGameOver || isAlreadyPlayed);
+  const { isSuperTiny } = useIsResponsive();
   const [isPostGameBoardExpanded, setIsPostGameBoardExpanded] = useState(false);
   const isWon = guesses.some((g) => g.length === wordLength && g.every((r) => r.status === 'correct'));
   const effectiveDate = date || new Date().toISOString().split('T')[0];
@@ -140,7 +142,11 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
   });
 
   return (
-    <div className="mobile-gameplay-layout flex-1 flex flex-col justify-between min-h-0 min-w-0 w-full max-w-full overflow-x-hidden px-1.5 pb-1 gap-1.5 max-[350px]:px-1 max-[350px]:pb-0 max-[350px]:gap-0.5">
+    <div
+      className={`mobile-gameplay-layout flex-1 flex flex-col justify-between min-h-0 min-w-0 w-full max-w-full overflow-x-hidden ${
+        isSuperTiny ? 'px-1 pb-0 gap-0.5' : 'px-1.5 pb-1 gap-1.5'
+      }`}
+    >
       {/* 1. Active Playing Mode */}
       {!isFinished && (
         <>
@@ -149,7 +155,7 @@ export const MobileGameLayout: React.FC<MobileGameLayoutProps> = ({
             ref={containerRef}
             className="flex-1 flex flex-col items-center min-h-0 min-w-0 w-full max-w-full relative overflow-y-auto overflow-x-hidden overscroll-x-none scrollbar-hide"
           >
-            <div className="relative grid-wrapper-parent shrink-0 my-auto py-1 max-[350px]:py-0.5">
+            <div className={`relative grid-wrapper-parent shrink-0 my-auto ${isSuperTiny ? 'py-0.5' : 'py-1'}`}>
               <NewGrid
                 wordLength={wordLength}
                 maxAttempts={maxAttempts}

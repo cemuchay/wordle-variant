@@ -4,6 +4,54 @@ import { safeLocalStorage } from "../utils/storage";
 
 export type LogLevel = "info" | "warn" | "error" | "fatal";
 
+export interface DeviceViewportInfo {
+   screenWidth: number | null;
+   screenHeight: number | null;
+   viewportWidth: number | null;
+   viewportHeight: number | null;
+   visualViewportWidth: number | null;
+   visualViewportHeight: number | null;
+   devicePixelRatio: number;
+   isStandalone: boolean;
+   displayMode: "pwa" | "browser";
+}
+
+export function getDeviceViewportInfo(): DeviceViewportInfo {
+   if (typeof window === "undefined") {
+      return {
+         screenWidth: null,
+         screenHeight: null,
+         viewportWidth: null,
+         viewportHeight: null,
+         visualViewportWidth: null,
+         visualViewportHeight: null,
+         devicePixelRatio: 1,
+         isStandalone: false,
+         displayMode: "browser",
+      };
+   }
+
+   const isStandalone =
+      Boolean(window.matchMedia?.("(display-mode: standalone)").matches) ||
+      Boolean((navigator as { standalone?: boolean }).standalone);
+
+   return {
+      screenWidth: window.screen?.width ?? null,
+      screenHeight: window.screen?.height ?? null,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      visualViewportWidth: window.visualViewport
+         ? Math.round(window.visualViewport.width)
+         : null,
+      visualViewportHeight: window.visualViewport
+         ? Math.round(window.visualViewport.height)
+         : null,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      isStandalone,
+      displayMode: isStandalone ? "pwa" : "browser",
+   };
+}
+
 interface LogEntry {
    level: LogLevel;
    message: string;
@@ -217,6 +265,7 @@ class Logger {
       // Use safeJsonClone to avoid circular references when snapshoting the buffer
       const logsCopy = this.safeJsonClone(this.buffer);
 
+      const viewportInfo = getDeviceViewportInfo();
       const data = {
          logs: logsCopy,
          device: {
@@ -224,6 +273,8 @@ class Logger {
             platform: navigator.platform,
             language: navigator.language,
             screen: `${window.screen.width}x${window.screen.height}`,
+            viewport: `${window.innerWidth}x${window.innerHeight}`,
+            ...viewportInfo,
          },
          localStorage: storage,
       };

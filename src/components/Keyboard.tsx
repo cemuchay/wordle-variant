@@ -51,7 +51,7 @@ const Key = memo(({ char, status, onClick, compact, gameplayType, wordLength = 5
     } h-13 max-[340px]:h-10 sm:h-12 text-sm max-[340px]:text-xs sm:text-base`;
 
   if (isSuperTiny) {
-    dynamicClass = `flex-1 min-w-[22px] h-8 text-sm sm:text-[8px]`
+    dynamicClass = `flex-1 min-w-[22px] h-9 max-[350px]:h-8 text-sm sm:text-[8px]`
   }
 
   //reduce key height in non PWA mobiel devices for long words
