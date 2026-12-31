@@ -15,7 +15,6 @@ import {
   PanelRightClose,
   Search,
   Snowflake,
-  Sparkles,
   Trophy,
   X,
   Zap,
@@ -146,6 +145,7 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
     const { stats, onlineUsers, profile } = useApp();
 
     const [officialWords, setOfficialWords] = useState<string[] | null>(null);
+    const [validWords, setValidWords] = useState<Set<string> | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
     const [query, setQuery] = useState('');
     const deferredQuery = useDeferredValue(query);
@@ -164,7 +164,10 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
 
       loadWordLists(wordLength, false)
         .then((data) => {
-          if (!cancelled) setOfficialWords(data.official);
+          if (!cancelled) {
+            setOfficialWords(data.official);
+            setValidWords(data.valid);
+          }
         })
         .catch(() => {
           if (!cancelled) setLoadError('Could not load word list.');
@@ -180,6 +183,7 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
       setQuery('');
       setSelectedLetter(null);
       setOfficialWords(null);
+      setValidWords(null);
     }, [wordLength, date]);
 
     useEffect(() => {
@@ -221,16 +225,17 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
           words: [] as string[],
           availableInitials: new Set<string>(),
           totalMatches: 0,
-          isTooClose: false,
+          exactOfficialCount: 0,
+          isPadded: false,
         };
       }
-      return filterOfficialWords(officialWords, guesses, wordLength, hintRecord);
-    }, [officialWords, guesses, wordLength, hintRecord]);
+      return filterOfficialWords(officialWords, guesses, wordLength, hintRecord, validWords);
+    }, [officialWords, validWords, guesses, wordLength, hintRecord]);
 
-    const visibleWords = useMemo(() => {
-      if (boardFiltered.isTooClose) return [];
-      return searchLookupWords(boardFiltered.words, deferredQuery, selectedLetter);
-    }, [boardFiltered, deferredQuery, selectedLetter]);
+    const visibleWords = useMemo(
+      () => searchLookupWords(boardFiltered.words, deferredQuery, selectedLetter),
+      [boardFiltered, deferredQuery, selectedLetter],
+    );
 
     useEffect(() => {
       if (scrollRef.current) {
@@ -479,7 +484,7 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
                       <span className="text-[12px] font-semibold text-white truncate">
                         Word Lookup
                       </span>
-                      {officialWords && !boardFiltered.isTooClose && (
+                      {officialWords && (
                         <span className="text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-full bg-white/[0.07] text-white/60">
                           {visibleWords.length}
                         </span>
@@ -496,8 +501,7 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
                   </div>
 
                   {/* Search + A-Z Controls */}
-                  {!boardFiltered.isTooClose && (
-                    <div className="px-3 py-2 space-y-2 border-b border-white/[0.06] shrink-0">
+                  <div className="px-3 py-2 space-y-2 border-b border-white/[0.06] shrink-0">
                       <div className="relative flex items-center rounded-xl bg-white/[0.05] focus-within:bg-white/[0.08] border border-white/[0.08] focus-within:border-white/20 transition-all">
                         <Search size={13} className="ml-2.5 text-white/35 shrink-0 pointer-events-none" />
                         <input
@@ -557,8 +561,7 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
                           );
                         })}
                       </div>
-                    </div>
-                  )}
+                  </div>
 
                   {/* Virtualized Word Results */}
                   <div
@@ -578,16 +581,6 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
                     ) : loadError ? (
                       <div className="h-full flex items-center justify-center py-6 text-xs text-white/55 text-center">
                         {loadError}
-                      </div>
-                    ) : boardFiltered.isTooClose ? (
-                      <div className="h-full flex flex-col items-center justify-center py-6 px-3 text-center gap-2">
-                        <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-400 flex items-center justify-center">
-                          <Sparkles size={16} />
-                        </div>
-                        <p className="text-xs font-semibold text-white">Almost there</p>
-                        <p className="text-[11px] text-white/50 leading-relaxed">
-                          Only a few words match your clues — you&rsquo;ve got this.
-                        </p>
                       </div>
                     ) : visibleWords.length === 0 ? (
                       <div className="h-full flex flex-col items-center justify-center py-6 text-center gap-2">
@@ -631,12 +624,8 @@ export const DesktopSidePanel: React.FC<DesktopSidePanelProps> = memo(
               <span>Type to play</span>
               <span>·</span>
               <span>Enter to submit</span>
-              {wordLength > 5 && (
-                <>
-                  <span>·</span>
-                  <span>Click cell</span>
-                </>
-              )}
+              <span>·</span>
+              <span>Click cell</span>
             </div>
           </div>
         ) : (

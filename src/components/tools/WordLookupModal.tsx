@@ -9,7 +9,7 @@ import React, {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BookOpen, History, Search, Sparkles, X } from 'lucide-react';
+import { BookOpen, History, Search, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { loadWordLists } from '../../data/words';
 import type { GuessResult } from '../../types/game';
@@ -83,6 +83,7 @@ export const WordLookupModal: React.FC<WordLookupModalProps> = ({
   }
 
   const [officialWords, setOfficialWords] = useState<string[] | null>(null);
+  const [validWords, setValidWords] = useState<Set<string> | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -94,16 +95,17 @@ export const WordLookupModal: React.FC<WordLookupModalProps> = ({
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(440);
 
-  // Load official words for the active length when opened
+  // Load official & valid words for the active length when opened
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
-    setLoadError(null);
 
     loadWordLists(wordLength, isChallenge)
       .then((data) => {
         if (!cancelled) {
+          setLoadError(null);
           setOfficialWords(data.official);
+          setValidWords(data.valid);
         }
       })
       .catch(() => {
@@ -119,10 +121,12 @@ export const WordLookupModal: React.FC<WordLookupModalProps> = ({
 
   // Reset search filters when modal closes or length changes
   useEffect(() => {
-    if (!isOpen) {
+    if (isOpen) return;
+    const t = window.setTimeout(() => {
       setQuery('');
       setSelectedLetter(null);
-    }
+    }, 0);
+    return () => window.clearTimeout(t);
   }, [isOpen, wordLength]);
 
   // Escape to close
@@ -173,24 +177,25 @@ export const WordLookupModal: React.FC<WordLookupModalProps> = ({
     [],
   );
 
-  // Filter official words against current board clues (<0.3ms precompiled pass)
+  // Filter official words against current board clues (<0.3ms precompiled pass, min-3 floor)
   const boardFiltered = useMemo(() => {
     if (!officialWords) {
       return {
         words: [] as string[],
         availableInitials: new Set<string>(),
         totalMatches: 0,
-        isTooClose: false,
+        exactOfficialCount: 0,
+        isPadded: false,
       };
     }
-    return filterOfficialWords(officialWords, guesses, wordLength, hintRecord);
-  }, [officialWords, guesses, wordLength, hintRecord]);
+    return filterOfficialWords(officialWords, guesses, wordLength, hintRecord, validWords);
+  }, [officialWords, validWords, guesses, wordLength, hintRecord]);
 
   // Apply search / A-Z filter
-  const visibleWords = useMemo(() => {
-    if (boardFiltered.isTooClose) return [];
-    return searchLookupWords(boardFiltered.words, deferredQuery, selectedLetter);
-  }, [boardFiltered, deferredQuery, selectedLetter]);
+  const visibleWords = useMemo(
+    () => searchLookupWords(boardFiltered.words, deferredQuery, selectedLetter),
+    [boardFiltered, deferredQuery, selectedLetter],
+  );
 
   // Reset scroll to top on filter change
   useEffect(() => {
@@ -274,7 +279,7 @@ export const WordLookupModal: React.FC<WordLookupModalProps> = ({
                   <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-white m-0 truncate">
                     Word Lookup
                   </h2>
-                  {officialWords && !boardFiltered.isTooClose && (
+                  {officialWords && (
                     <span className="text-[11px] font-medium tabular-nums px-2 py-0.5 rounded-full bg-white/[0.07] text-white/65 border border-white/[0.08]">
                       {visibleWords.length}
                     </span>
@@ -307,8 +312,7 @@ export const WordLookupModal: React.FC<WordLookupModalProps> = ({
             </header>
 
             {/* Controls: Search + A-Z Strip */}
-            {!boardFiltered.isTooClose && (
-              <div className="px-4 pt-3 pb-2.5 space-y-2.5 shrink-0 border-b border-white/[0.06]">
+            <div className="px-4 pt-3 pb-2.5 space-y-2.5 shrink-0 border-b border-white/[0.06]">
                 <div className="relative flex items-center rounded-2xl bg-white/[0.06] focus-within:bg-white/[0.085] border border-white/[0.09] focus-within:border-white/25 transition-all">
                   <Search size={15} className="ml-3.5 text-white/40 shrink-0 pointer-events-none" />
                   <input
@@ -373,8 +377,7 @@ export const WordLookupModal: React.FC<WordLookupModalProps> = ({
                     );
                   })}
                 </div>
-              </div>
-            )}
+            </div>
 
             {/* Results Area */}
             <div
@@ -394,16 +397,6 @@ export const WordLookupModal: React.FC<WordLookupModalProps> = ({
               ) : loadError ? (
                 <div className="h-full flex items-center justify-center px-6 text-center text-sm text-white/60">
                   {loadError}
-                </div>
-              ) : boardFiltered.isTooClose ? (
-                <div className="h-full flex flex-col items-center justify-center px-8 text-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-400 flex items-center justify-center">
-                    <Sparkles size={20} />
-                  </div>
-                  <p className="text-[15px] font-semibold text-white">Almost there</p>
-                  <p className="text-xs text-white/50 max-w-[240px] leading-relaxed">
-                    Only a few words match your clues — you&rsquo;ve got this.
-                  </p>
                 </div>
               ) : visibleWords.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center px-6 text-center gap-2">

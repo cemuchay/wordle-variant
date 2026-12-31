@@ -70,8 +70,8 @@ const Cell = memo(({
   else if (status === 'present') statusClass = 'bg-present border-present';
   else if (status === 'absent') statusClass = 'bg-absent border-absent';
   else if (letter) statusClass = 'border-gray-500';
-  if (isCursor && wordLength > 5) statusClass += ' ring-2 ring-blue-400 border-blue-400';
-  if (isEditMode && wordLength > 5) statusClass += ' ring-2 ring-yellow-400 border-yellow-400 bg-yellow-400/10';
+  if (isCursor) statusClass += ' ring-2 ring-blue-400 border-blue-400';
+  if (isEditMode) statusClass += ' ring-2 ring-yellow-400 border-yellow-400 bg-yellow-400/10';
 
   const tileRevealStyle = useAppStore((s) => s.preferences.tileRevealStyle || 'normal');
 
@@ -295,18 +295,16 @@ const GridToolbar = memo(({
               </li>
             </ul>
 
-            {wordLength > 5 && (
-              <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5 text-[11px] text-white/65 leading-relaxed">
-                <div className="text-[11px] font-semibold text-white/90">Editing Controls</div>
-                <p>
-                  <span className="text-blue-400 font-semibold">Tap</span> a cell to move the cursor.
-                </p>
-                <p>
-                  <span className="text-amber-300 font-semibold">Double-tap</span> or{' '}
-                  <span className="text-amber-300 font-semibold">long-press</span> a cell to edit in place without shifting.
-                </p>
-              </div>
-            )}
+            <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5 text-[11px] text-white/65 leading-relaxed">
+              <div className="text-[11px] font-semibold text-white/90">Editing Controls</div>
+              <p>
+                <span className="text-blue-400 font-semibold">Tap</span> a cell to move the cursor.
+              </p>
+              <p>
+                <span className="text-amber-300 font-semibold">Double-tap</span> or{' '}
+                <span className="text-amber-300 font-semibold">long-press</span> a cell to edit in place without shifting.
+              </p>
+            </div>
           </div>
         </>
       )}
@@ -688,13 +686,12 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const handlePointerDown = useCallback(
     (i: number) => {
-      if (wordLength <= 5) return;
       longPressTimerRef.current = setTimeout(() => {
         onSetEditIndex?.(i);
         longPressTimerRef.current = null;
       }, LONG_PRESS_MS);
     },
-    [wordLength, onSetEditIndex],
+    [onSetEditIndex],
   );
 
   const handlePointerUp = useCallback(() => {
@@ -716,7 +713,7 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
     (i: number) => {
       const now = Date.now();
       const prev = lastClickRef.current;
-      if (wordLength > 5 && prev && prev.index === i && now - prev.time < 300) {
+      if (prev && prev.index === i && now - prev.time < 300) {
         onSetEditIndex?.(i);
         lastClickRef.current = null;
         return;
@@ -724,7 +721,7 @@ export const NewGrid: React.FC<NewGridProps> = memo(({
       lastClickRef.current = { time: now, index: i };
       onSetCursor?.(i);
     },
-    [wordLength, onSetCursor, onSetEditIndex],
+    [onSetCursor, onSetEditIndex],
   );
 
   const [revealedRowsCount, setRevealedRowsCount] = useState(guesses.length);
